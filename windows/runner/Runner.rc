@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "org.coliop" "\0"
-            VALUE "FileDescription", "cmpl_ide" "\0"
+            VALUE "FileDescription", "Cmpl Studio" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "cmpl_ide" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 org.coliop. All rights reserved." "\0"
-            VALUE "OriginalFilename", "cmpl_ide.exe" "\0"
-            VALUE "ProductName", "cmpl_ide" "\0"
+            VALUE "OriginalFilename", "Cmpl Studio.exe" "\0"
+            VALUE "ProductName", "Cmpl Studio" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

@@ -14,7 +14,7 @@ Future<void> main(List<String> args) async {
     size: Size(1200, 800),
     minimumSize: Size(700, 500),
     center: true,
-    title: 'CmplIde',
+    title: 'Cmpl Studio',
   );
 
   windowManager.waitUntilReadyToShow(windowOptions, () async {
@@ -43,7 +43,7 @@ class CmplIdeApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'CmplIde',
+      title: 'Cmpl Studio',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,

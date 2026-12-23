@@ -29,10 +29,10 @@
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>CmplIde controls Microsoft Excel to read and write CMPL data (CmplXlsData).</string>
+	<string>Cmpl Studio controls Microsoft Excel to read and write CMPL data (CmplXlsData).</string>
 	<key>NSOpenPanelUsageDescription</key>
-	<string>CmplIde needs access to your files to open CMPL problems.</string>
+	<string>Cmpl Studio needs access to your files to open CMPL problems.</string>
 	<key>NSSaveUsageDescription</key>
-	<string>CmplIde needs to save your CMPL files.</string>
+	<string>Cmpl Studio needs to save your CMPL files.</string>
 </dict>
 </plist>

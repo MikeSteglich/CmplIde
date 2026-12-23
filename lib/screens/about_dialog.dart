@@ -15,7 +15,7 @@ class ClpAboutDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text(
-        'CmplIde 1.0.0',
+        'Cmpl Studio 1.0.0',
         textAlign: TextAlign.center,
         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 22),
       ),

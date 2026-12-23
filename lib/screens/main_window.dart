@@ -312,7 +312,7 @@ class _MainWindowState extends State<MainWindow>
       _setMessageTabVisible(false);
       _setShowFileList(false);
     });
-    windowManager.setTitle('CmplIde - New problem');
+    windowManager.setTitle('Cmpl Studio - New problem');
   }
 
   Future<void> _openProblemDialog() async {
@@ -343,7 +343,7 @@ class _MainWindowState extends State<MainWindow>
         cmplCwd = p.dirname(file.path);
       });
 
-      await windowManager.setTitle('CmplIde - ${problem.problemName}');
+      await windowManager.setTitle('Cmpl Studio - ${problem.problemName}');
       _rebuildCmplList();
     } catch (e) {
       await _showWarning('ERROR', 'Cannot open file dialog: $e');
@@ -365,7 +365,7 @@ class _MainWindowState extends State<MainWindow>
       problemTabController.index = 0;
     });
 
-    await windowManager.setTitle('CmplIde - ${problem.problemName}');
+    await windowManager.setTitle('Cmpl Studio - ${problem.problemName}');
     _rebuildCmplList();
   }
 
@@ -458,7 +458,7 @@ class _MainWindowState extends State<MainWindow>
     await _saveProblem(fn);
     if (problem.activeCmplIndex == 0) {
       problem.setProblem(fn);
-      await windowManager.setTitle('CmplIde - ${problem.problemName}');
+      await windowManager.setTitle('Cmpl Studio - ${problem.problemName}');
       setState(() => problemTabController.index = 0);
     }
     cmplCwd = p.dirname(fn);
@@ -475,7 +475,7 @@ class _MainWindowState extends State<MainWindow>
     await _saveProblem(fn);
     if (problem.activeCmplIndex == 0) {
       problem.setProblem(fn);
-      await windowManager.setTitle('CmplIde - ${problem.problemName}');
+      await windowManager.setTitle('Cmpl Studio - ${problem.problemName}');
       setState(() => problemTabController.index = 0);
       _rebuildCmplList();
     }
@@ -662,7 +662,7 @@ class _MainWindowState extends State<MainWindow>
     try {
       await Process.start(Platform.resolvedExecutable, []);
     } catch (_) {
-      await _showWarning('ERROR', 'Could not open a new CmplIde window');
+      await _showWarning('ERROR', 'Could not open a new Cmpl Studio window');
     }
   }
 
@@ -787,7 +787,7 @@ class _MainWindowState extends State<MainWindow>
 
     try {
       await Printing.layoutPdf(
-        name: 'CmplIde',
+        name: 'Cmpl Studio',
         dynamicLayout: false,
         onLayout: (format) async {
           final doc = pw.Document();
@@ -944,7 +944,7 @@ class _MainWindowState extends State<MainWindow>
     return [
       if (Platform.isMacOS)
         const PlatformMenu(
-          label: 'CmplIde',
+          label: 'Cmpl Studio',
           menus: [
             PlatformProvidedMenuItem(
               type: PlatformProvidedMenuItemType.about,
@@ -967,7 +967,7 @@ class _MainWindowState extends State<MainWindow>
           ],
         ),
       PlatformMenu(label: 'File', menus: [
-        _platformItem('New CmplIde Window', _newColiopWindow,
+        _platformItem('New Cmpl Studio Window', _newColiopWindow,
             LogicalKeyboardKey.keyN, shift: true),
         PlatformMenuItemGroup(members: [
           _platformItem('New Problem', _newProblem, LogicalKeyboardKey.keyN),
