@@ -42,6 +42,21 @@ class WorkbookFile extends OpenFile {
   /// grows when the selection has to be scrolled into view
   int reveal = 0;
 
+  /// without a message to the view
+  void setSheet(String name) {
+    if (sheet == name) return;
+    sheet = name;
+    if (cell?.$1 != name) cell = end = null;
+  }
+
+  void show(String name) {
+    if (sheet == name) return;
+    setSheet(name);
+    reveal++;
+    selection.value++;
+    notifyListeners();
+  }
+
   void select(CellKey from, [CellKey? to]) {
     sheet = from.$1;
     cell = from;

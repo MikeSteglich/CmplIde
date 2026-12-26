@@ -163,6 +163,8 @@
  "xls.open": "Die Datei ist in Excel geöffnet. Beim Speichern gehen Änderungen verloren, die dort noch nicht gespeichert sind, und Excel zeigt den neuen Stand erst nach dem erneuten Öffnen.",
  "xls.file": "Excel-Datei",
  "xls.chooseFile": "Excel-Datei wählen",
+ "xls.sheet": "Blatt",
+ "xls.chooseSheet": "Blatt wählen",
  "xls.input": "Eingabe",
  "xls.output": "Ausgabe",
  "xls.add": "Bereich hinzufügen",

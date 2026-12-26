@@ -132,11 +132,32 @@ class _XlsViewState extends State<XlsView> {
     _append(input ? 'input' : 'output', '%$name < ${v[1]} >', book);
   }
 
-  void _setFile(String name) {
-    final line = _lines.indexWhere((l) => RegExp(r'^\s*%file\b').hasMatch(l));
+  /// %file or %sheet in the section @source
+  void _setSource(String key, String name, WorkbookFile? book) {
+    final line = _lines.lastIndexWhere(
+      (l) => RegExp('^\\s*%$key\\b').hasMatch(l),
+    );
     line < 0
-        ? _append('source', '%file < $name >', null)
-        : _replaceLine(line + 1, '%file < $name >', null);
+        ? _append('source', '%$key < $name >', book)
+        : _replaceLine(line + 1, '%$key < $name >', book);
+  }
+
+  (WorkbookFile, String)? _shown;
+
+  /// The Excel file shows the sheet of the XlsData file, when it is opened and when the sheet changes there.
+  void _follow(WorkbookFile book, XlsDataPlan plan) {
+    final sheet = book.workbook.sheetName(plan.sheet);
+    final before = _shown;
+    if (before == (book, sheet)) return;
+    _shown = (book, sheet);
+    if (!book.workbook.sheets.contains(sheet)) return;
+    if (before?.$1 != book) {
+      book.setSheet(sheet); // its view is not built yet
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) book.show(sheet);
+      });
+    }
   }
 
   void _choose(CellRange r, WorkbookFile? book) {
@@ -162,6 +183,7 @@ class _XlsViewState extends State<XlsView> {
       errorLine = e.line;
     }
     final book = _book();
+    if (book != null && plan != null) _follow(book, plan);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -231,40 +253,21 @@ class _XlsViewState extends State<XlsView> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(12, 10, 10, 12),
         children: [
-          Row(
-            children: [
-              Text('${s('xls.file')} ', style: Ui.small),
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: PopupMenuButton<String>(
-                    tooltip: s('xls.chooseFile'),
-                    onSelected: _setFile,
-                    itemBuilder: (_) => [
-                      for (final f in state.excelFiles)
-                        PopupMenuItem(value: f, height: 36, child: Text(f)),
-                    ],
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            state.bookOf[d.name] ?? s('xls.chooseFile'),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const Icon(
-                          Icons.expand_more,
-                          size: 16,
-                          color: Ui.textSecondary,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
+          _picker(
+            s('xls.file'),
+            state.bookOf[d.name],
+            s('xls.chooseFile'),
+            state.excelFiles,
+            (name) => _setSource('file', name, null),
           ),
+          if (book != null && plan != null)
+            _picker(
+              s('xls.sheet'),
+              book.workbook.sheetName(plan.sheet),
+              s('xls.chooseSheet'),
+              book.workbook.sheets,
+              (name) => _setSource('sheet', name, book),
+            ),
           if (error != null)
             InkWell(
               onTap: errorLine == 0
@@ -309,6 +312,53 @@ class _XlsViewState extends State<XlsView> {
       ),
     );
   }
+
+  Widget _picker(
+    String label,
+    String? value,
+    String hint,
+    List<String> items,
+    ValueChanged<String> onSelected,
+  ) => Row(
+    children: [
+      SizedBox(width: 72, child: Text(label, style: Ui.small)),
+      Expanded(
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: PopupMenuButton<String>(
+            tooltip: hint,
+            onSelected: onSelected,
+            itemBuilder: (_) => [
+              for (final i in items)
+                PopupMenuItem(value: i, height: 36, child: Text(i)),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      value ?? hint,
+                      overflow: TextOverflow.ellipsis,
+                      style: value == null || items.contains(value)
+                          ? null
+                          : const TextStyle(color: Ui.error),
+                    ),
+                  ),
+                  const Icon(
+                    Icons.expand_more,
+                    size: 16,
+                    color: Ui.textSecondary,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
 
   Widget _small(IconData icon, String tip, VoidCallback? f) => IconButton(
     onPressed: f,

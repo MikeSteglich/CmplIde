@@ -163,6 +163,8 @@
  "xls.open": "The file is open in Excel. Saving loses changes that are not saved there yet, and Excel shows the new state only after opening the file again.",
  "xls.file": "Excel file",
  "xls.chooseFile": "Choose Excel file",
+ "xls.sheet": "Sheet",
+ "xls.chooseSheet": "Choose sheet",
  "xls.input": "Input",
  "xls.output": "Output",
  "xls.add": "Add range",

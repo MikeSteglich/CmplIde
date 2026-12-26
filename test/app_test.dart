@@ -474,6 +474,70 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.macOS),
   );
 
+  testWidgets('sheet of the XlsData file', (t) async {
+    File('test/data/excel/sheets.xlsx').copySync('${dir.path}/sheets.xlsx');
+    final text = File(
+      'test/data/excel/transport.xdat',
+    ).readAsStringSync().replaceFirst('transport.xlsx', 'sheets.xlsx');
+    File('${dir.path}/sheets.xdat').writeAsStringSync(text);
+    File('${dir.path}/sheets.cmpl').writeAsStringSync(
+      File(
+        'test/data/excel/transport-excel.cmpl',
+      ).readAsStringSync().replaceFirst('transport.xdat', 'sheets.xdat'),
+    );
+    await start(t);
+    Finder cell(String text) =>
+        find.descendant(of: find.byType(SheetView), matching: find.text(text));
+    await t.runAsync(() => state.open('sheets.xdat'));
+    await until(t, () => state.workbooks.isNotEmpty);
+    final book = state.workbooks['sheets.xlsx']!, d = state.current!;
+    expect(book.workbook.sheets, ['Hinweise', 'Transport', 'Variante 2']);
+    expect(book.sheet, 'Transport', reason: 'not the first sheet');
+    expect(cell('Transportplanung'), findsOneWidget);
+
+    // chosen in the form
+    await t.tap(find.byTooltip('Blatt wählen'));
+    await t.pumpAndSettle();
+    await shot(t, '17-sheets');
+    await t.tap(find.text('Variante 2').last);
+    await t.pumpAndSettle();
+    expect(d.text, text.replaceFirst('< Transport >', '< Variante 2 >'));
+    expect(book.sheet, 'Variante 2');
+    await t.tap(find.text('c[S,D]'));
+    await t.pumpAndSettle();
+    expect(book.cell, ('Variante 2', 4, 2));
+    await shot(t, '18-sheet');
+    book.undo();
+    await t.pumpAndSettle();
+    expect((d.text, book.sheet), (text, 'Transport'));
+
+    // another sheet looked at stays until the file is opened again
+    await t.tap(cell('Hinweise'));
+    await t.pumpAndSettle();
+    expect(cell('Hinweise zum Modell'), findsOneWidget);
+    await t.runAsync(() => state.open('sheets.cmpl'));
+    await t.pumpAndSettle();
+    await t.runAsync(() => state.open('sheets.xdat'));
+    await t.pumpAndSettle();
+    expect(book.sheet, 'Transport');
+
+    // without %sheet the choice adds the line
+    d.replace(
+      0,
+      d.text.length,
+      text.replaceFirst('%sheet < Transport >\n', ''),
+    );
+    await t.pumpAndSettle();
+    expect(book.sheet, 'Hinweise');
+    await t.tap(find.byTooltip('Blatt wählen'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Transport').last);
+    await t.pumpAndSettle();
+    expect(d.text, text);
+    expect(book.sheet, 'Transport');
+    await t.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('no solution, no objective, Excel data', (t) async {
     await start(t);
     Future<RunStatus> solve(String name, String text) async {

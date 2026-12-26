@@ -412,6 +412,10 @@ class SheetViewState extends State<SheetView> {
 
   void _scrollTo() {
     final k = _file.end;
+    if (mounted && k == null) {
+      if (_vertical.hasClients) _vertical.jumpTo(0);
+      if (_horizontal.hasClients) _horizontal.jumpTo(0);
+    }
     if (!mounted || k == null || k.$1 != _sheet) return;
     void to(ScrollController c, double start, double size, double fixed) {
       if (!c.hasClients) return;
