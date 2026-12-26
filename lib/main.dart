@@ -1,61 +1,108 @@
+/// Cmpl Studio - models of CMPL and their data: editing, computing, results.
+library;
+
+import 'dart:io' show Directory;
+
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
-import 'screens/main_window.dart';
+import 'app_state.dart';
+import 'backend/system.dart';
+import 'ui/main_screen.dart';
+import 'ui/theme.dart';
 
-/// Dart port of Coliop's Main.cpp/ColiopApp: creates the application,
-/// applies the initial window geometry and (if a .cmpl file was passed on
-/// the command line, e.g. via "open with") opens it right away.
+/// args: model file to open, --new: without the last project
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   await windowManager.ensureInitialized();
-
-  const windowOptions = WindowOptions(
-    size: Size(1200, 800),
-    minimumSize: Size(700, 500),
-    center: true,
-    title: 'Cmpl Studio',
+  await windowManager.waitUntilReadyToShow(
+    const WindowOptions(
+      size: Size(1280, 860),
+      minimumSize: Size(820, 560),
+      center: true,
+      title: appName,
+    ),
+    () async {
+      await windowManager.show();
+      await windowManager.focus();
+    },
   );
-
-  windowManager.waitUntilReadyToShow(windowOptions, () async {
-    await windowManager.show();
-    await windowManager.focus();
-
-    final size = await windowManager.getSize();
-    if (size.width < 1200 || size.height < 750) {
-      await windowManager.maximize();
-    }
-  });
-
-  final initialFile =
-      args.isNotEmpty && args.first.toLowerCase().endsWith('.cmpl')
-          ? args.first
-          : null;
-
-  runApp(CmplIdeApp(initialFile: initialFile));
+  await windowManager.setPreventClose(true);
+  final state = await AppState.create();
+  final file = args.where((a) => !a.startsWith('-')).firstOrNull;
+  final last = state.recent.firstOrNull;
+  runApp(
+    CmplStudio(
+      state: state,
+      system: createSystemActions(),
+      open:
+          file ??
+          (args.contains('--new') ||
+                  last == null ||
+                  !Directory(last).existsSync()
+              ? null
+              : last),
+    ),
+  );
 }
 
-class CmplIdeApp extends StatelessWidget {
-  const CmplIdeApp({super.key, this.initialFile});
-
-  final String? initialFile;
+class CmplStudio extends StatefulWidget {
+  final AppState state;
+  final SystemActions? system;
+  final String? open; // file or folder
+  const CmplStudio({super.key, required this.state, this.system, this.open});
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Cmpl Studio',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorSchemeSeed: Colors.indigo,
-        brightness: Brightness.light,
-      ),
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        colorSchemeSeed: Colors.indigo,
-        brightness: Brightness.dark,
-      ),
-      home: MainWindow(initialFile: initialFile),
-    );
+  State<CmplStudio> createState() => _CmplStudioState();
+}
+
+class _CmplStudioState extends State<CmplStudio> with WindowListener {
+  final _screen = GlobalKey<MainScreenState>();
+  String _title = appName;
+
+  @override
+  void initState() {
+    super.initState();
+    windowManager.addListener(this);
+    widget.state.addListener(_setTitle);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (widget.open != null) _screen.currentState?.openPath(widget.open!);
+    });
   }
+
+  @override
+  void dispose() {
+    windowManager.removeListener(this);
+    widget.state.removeListener(_setTitle);
+    super.dispose();
+  }
+
+  void _setTitle() {
+    final s = widget.state;
+    final title = s.directory == null
+        ? appName
+        : '${s.projectName}${s.unsaved.isEmpty ? '' : ' •'} – $appName';
+    if (title == _title) return;
+    _title = title;
+    windowManager.setTitle(title);
+  }
+
+  bool _closing = false;
+
+  @override
+  Future<void> onWindowClose() async {
+    if (_closing) return;
+    _closing = true;
+    final ok = await _screen.currentState?.leave() ?? true;
+    _closing = false;
+    if (ok) await windowManager.destroy();
+  }
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: appName,
+    debugShowCheckedModeBanner: false,
+    theme: buildTheme(),
+    home: MainScreen(key: _screen, state: widget.state, system: widget.system),
+  );
 }

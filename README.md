@@ -6,30 +6,33 @@ Cmpl Studio is part of the CMPL distribution, which is built by `Cmpl2/dist/buil
 
 ## Features
 
-- **Editor** for CMPL models (`.cmpl`) with syntax highlighting, undo/redo, zoom and go to line.
-- **Data files:** the files of a problem from the `%data` / `%xlsdata` header entries (`.cdat`, `.xdat`) appear in a file list and can be edited next to the model.
-- **Tabs:**
-  - **Problem:** editor and the CMPL messages. A click on a message jumps to its line.
-  - **Output:** live output of cmpl and the solver.
-  - **Solution:** the solution report.
-- **Solving** (F5) and **cancelling** (F6). Cancelling also stops the solver started by cmpl.
-- **CmplServer:** solving on a server works through the CMPL options in the model (`-url`, `-send`, `-knock`, `-retrieve`). Cmpl Studio has no own server action.
-- **Print / PDF** of the model.
-- **CmplShell** (macOS, Windows) and the **CMPL manual** from the Help menu.
-- **Settings** in `~/.cmpl`: last working directory and font size, in the same format as Coliop.
+- **Projects:** a project is a folder. The files at the left are ordered by model, each with its data and included files (`%data`, `%include`).
+- **Editor** for CMPL models and CmplData with syntax highlighting, suggestions for names from the model and its data, find and replace.
+- **CmplData as table:** sets and parameters can be changed as table or as text. A change in the table touches only the places concerned, comments and layout stay. A new, removed or renamed element of a set is carried over to the parameters over this set. Ranges copied in Excel can be pasted.
+- **Solving** (F5), **checking** (F7) and **cancelling** (F6). Unsaved changes are used without saving the files. Cancelling stops cmpl with all its child processes.
+- **Results:** solution as table, list of variables and constraints, messages with a jump to the line, live output of cmpl and the solver.
+- German and English.
+
+XlsData (`.xdat`) can be edited as text only for now, models with `%xlsdata` cannot be solved yet.
+
+## Structure
+
+| Folder | Content |
+|---|---|
+| `lib/model` | reader for CmplData with changes to the text, files of a model, results of cmpl |
+| `lib/backend` | computing, files and other programs: interfaces, and their local implementation (`*_io.dart`) |
+| `lib/ui` | user interface |
+| `assets/i18n` | texts in German and English |
 
 ## Running CMPL
 
-Cmpl Studio starts the `cmpl` script of the CMPL runtime with `-solutionAscii -cmsg`. It then reads the `.cmsg` message file and the `.sol` solution file next to the model. Where it looks for the runtime is defined in `lib/services/cmpl_paths.dart`:
+Cmpl Studio starts the program `cmpl` directly, without Python: `cmpl <model> -data-stdin <model> -cmsg 1 -solution 1`. The model goes over stdin, messages and solution come as XML over stdout. Changed data files that are not saved yet are passed as temporary files with `-filealias`. Only HiGHS leaves a file in the project folder (`Highs.log`).
 
-| System | CMPL runtime |
-|---|---|
-| macOS | inside the app: `Cmpl Studio.app/Contents/Resources/cmpl/` (`cmpl`, `bin/`, `Thirdparty/Highs/` …) |
-| macOS, fallback | the directory four levels above `Contents/MacOS/`, i.e. next to the folder containing the app (old Coliop layout) |
-| Windows | `cmpl.bat` in the directory above `Cmpl Studio.exe` |
-| Linux | `cmpl` in the directory above `Cmpl Studio` |
+The runtime (a folder with `bin/cmpl`) is searched in this order, see `lib/backend/backend_local_io.dart`:
 
-On macOS the runtime is inside the app, so that it is complete after App Translocation (start from the Downloads folder).
+1. environment variable `CMPL_STUDIO_HOME`, for the development
+2. macOS: `Cmpl Studio.app/Contents/Resources/cmpl/`
+3. beside the app as in the CMPL distribution
 
 ## Development
 
@@ -46,7 +49,13 @@ flutter test
 flutter build macos --release              # or windows / linux
 ```
 
-To solve during development, Cmpl Studio needs a CMPL runtime at the place from the table above. The simplest way is a complete distribution build.
+To solve during development, set `CMPL_STUDIO_HOME` to a CMPL runtime. The tests with cmpl run only if `CMPLHOME` is set (with a slash at the end):
+
+```bash
+CMPLHOME=/path/to/cmpl/ flutter test
+```
+
+`CDAT_FILES=folder:folder` compares further data files with the reader of cmpl, `PROJECTS=folder:folder` opens and solves existing projects (as copies), `SHOTS=folder` writes pictures of the window.
 
 ## Distribution
 

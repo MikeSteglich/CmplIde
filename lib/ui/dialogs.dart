@@ -1,0 +1,120 @@
+library;
+
+import 'package:flutter/material.dart';
+
+import '../i18n/strings.dart';
+
+/// short note at the lower edge
+void showNote(BuildContext context, String text) =>
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(text),
+          behavior: SnackBarBehavior.floating,
+          width: 520,
+        ),
+      );
+
+/// Question with [answers] (key of the text -> value), the last one is emphasised; null: closed.
+Future<T?> ask<T>(
+  BuildContext context,
+  String title,
+  String text,
+  List<(String, T)> answers,
+) => showDialog<T>(
+  context: context,
+  builder: (context) => AlertDialog(
+    title: Text(title, style: const TextStyle(fontSize: 18)),
+    content: SizedBox(width: 400, child: SelectableText(text)),
+    actions: [
+      for (final (i, (label, value)) in answers.indexed)
+        i == answers.length - 1
+            ? FilledButton(
+                autofocus: true,
+                onPressed: () => Navigator.pop(context, value),
+                child: Text(label),
+              )
+            : TextButton(
+                onPressed: () => Navigator.pop(context, value),
+                child: Text(label),
+              ),
+    ],
+  ),
+);
+
+/// input of one value for each of [names], null if cancelled
+Future<List<String>?> askValues(
+  BuildContext context,
+  Strings s,
+  String title,
+  List<String> names, {
+  List<String> initial = const [],
+}) => showDialog<List<String>>(
+  context: context,
+  builder: (_) => _ValuesDialog(s, title, names, initial),
+);
+
+class _ValuesDialog extends StatefulWidget {
+  final Strings strings;
+  final String title;
+  final List<String> names;
+  final List<String> initial;
+  const _ValuesDialog(this.strings, this.title, this.names, this.initial);
+
+  @override
+  State<_ValuesDialog> createState() => _ValuesDialogState();
+}
+
+class _ValuesDialogState extends State<_ValuesDialog> {
+  late final _fields = [
+    for (var i = 0; i < widget.names.length; i++)
+      TextEditingController(text: widget.initial.elementAtOrNull(i)),
+  ];
+
+  @override
+  void dispose() {
+    for (final f in _fields) {
+      f.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ok = _fields.every((f) => f.text.trim().isNotEmpty);
+    void done() =>
+        Navigator.pop(context, [for (final f in _fields) f.text.trim()]);
+    return AlertDialog(
+      title: Text(widget.title, style: const TextStyle(fontSize: 18)),
+      content: SizedBox(
+        width: 340,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 12,
+          children: [
+            for (final (i, n) in widget.names.indexed)
+              TextField(
+                controller: _fields[i],
+                autofocus: i == 0,
+                decoration: InputDecoration(labelText: n),
+                onChanged: (_) => setState(() {}),
+                onSubmitted: (_) =>
+                    ok ? done() : FocusScope.of(context).nextFocus(),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(widget.strings('cancel')),
+        ),
+        FilledButton(
+          onPressed: ok ? done : null,
+          child: Text(widget.strings('ok')),
+        ),
+      ],
+    );
+  }
+}

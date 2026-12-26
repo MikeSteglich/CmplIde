@@ -1,0 +1,303 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:cmpl_ide/app_state.dart';
+import 'package:cmpl_ide/backend/backend_local_io.dart';
+import 'package:cmpl_ide/backend/files_io.dart';
+import 'package:cmpl_ide/ui/grid.dart';
+import 'package:cmpl_ide/ui/main_screen.dart';
+import 'package:cmpl_ide/ui/sidebar.dart';
+import 'package:cmpl_ide/ui/theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// The whole app with cmpl. Needs CMPLHOME; SHOTS=folder writes pictures of the window.
+void main() {
+  final home = Platform.environment['CMPLHOME'],
+      shots = Platform.environment['SHOTS'];
+  late Directory dir;
+  late AppState state;
+  final screen = GlobalKey<MainScreenState>();
+
+  setUpAll(() async {
+    if (shots == null) return;
+    final flutter = Platform.environment['FLUTTER_ROOT']!;
+    Future<void> font(String family, List<String> files) async {
+      final l = FontLoader(family);
+      for (final f in files) {
+        l.addFont(File(f).readAsBytes().then((b) => ByteData.sublistView(b)));
+      }
+      await l.load();
+    }
+
+    final fonts = '$flutter/bin/cache/artifacts/material_fonts';
+    for (final f in ['Roboto', '.AppleSystemUIFont', 'CupertinoSystemText']) {
+      await font(f, [
+        '$fonts/Roboto-Regular.ttf',
+        '$fonts/Roboto-Medium.ttf',
+        '$fonts/Roboto-Bold.ttf',
+      ]);
+    }
+    await font('MaterialIcons', ['$fonts/MaterialIcons-Regular.otf']);
+    await font('Menlo', ['/System/Library/Fonts/Menlo.ttc']);
+  });
+
+  setUp(() {
+    dir = Directory.systemTemp.createTempSync('studio');
+    for (final f in Directory(
+      'test/data/transport',
+    ).listSync().whereType<File>()) {
+      f.copySync('${dir.path}/${f.uri.pathSegments.last}');
+    }
+  });
+  tearDown(() => dir.deleteSync(recursive: true));
+
+  /// time passes for the files and cmpl until [done]
+  Future<void> until(
+    WidgetTester t,
+    bool Function() done, [
+    String reason = '',
+  ]) async {
+    for (var i = 0; i < 200 && !done(); i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 25)),
+      );
+      await t.pump(const Duration(milliseconds: 25));
+    }
+    expect(done(), isTrue, reason: reason);
+    await t.pump(const Duration(milliseconds: 700));
+    await t.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 60)),
+    );
+    await t.pump();
+  }
+
+  Future<void> shot(WidgetTester t, String name) async {
+    if (shots == null) return;
+    final b = t.renderObject<RenderRepaintBoundary>(
+      find.byKey(const ValueKey('window')),
+    );
+    await t.runAsync(() async {
+      final image = await b.toImage(pixelRatio: 1.5);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      File('$shots/$name.png').writeAsBytesSync(bytes!.buffer.asUint8List());
+    });
+  }
+
+  Future<void> start(WidgetTester t) async {
+    t.view.physicalSize = const Size(1280, 820);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    SharedPreferences.setMockInitialValues({'language': 'de'});
+    await t.runAsync(() async {
+      state = await AppState.create(
+        backend: LocalBackend(home),
+        files: LocalFiles(),
+      );
+      await state.openProject(dir.path);
+    });
+    await t.pumpWidget(
+      RepaintBoundary(
+        key: const ValueKey('window'),
+        child: MaterialApp(
+          theme: buildTheme(),
+          debugShowCheckedModeBanner: false,
+          home: MainScreen(key: screen, state: state),
+        ),
+      ),
+    );
+    await t.pump();
+  }
+
+  String file(String name) => File('${dir.path}/$name').readAsStringSync();
+
+  testWidgets(
+    'from the model over an error to the solution and back to the data',
+    (t) async {
+      await start(t);
+      expect(find.text('transport.cmpl'), findsWidgets);
+      expect(state.missing, isEmpty);
+      await shot(t, '1-model');
+
+      // an error in the text: place and message
+      final original = state.current!.text;
+      final at = original.indexOf('c[i,j]');
+      state.current!.replace(at, at + 1, 'cost');
+      await t.pump();
+      expect(state.current!.dirty, isTrue);
+      await t.tap(find.text('Lösen'));
+      await until(t, () => state.running || state.status != RunStatus.none);
+      await until(t, () => !state.running);
+      expect(state.status, RunStatus.failed);
+      expect(
+        state.messages.first.line,
+        '\n'.allMatches(original.substring(0, at)).length + 1,
+      );
+      expect(find.textContaining('cost'), findsWidgets);
+      await shot(t, '2-error');
+      expect(file('transport.cmpl'), original, reason: 'solving does not save');
+
+      state.current!.editor.undo();
+      await t.pump();
+      expect(state.current!.dirty, isFalse);
+      await t.tap(find.text('Lösen'));
+      await until(t, () => state.running);
+      await until(t, () => !state.running);
+      expect(state.status, RunStatus.solved, reason: state.output.text);
+      expect(state.isOutdated(), isFalse);
+      final before = state.solutions!.solutions.single.value;
+      await shot(t, '3-solution');
+      await t.tap(find.textContaining('Nebenbedingungen'));
+      await t.pump();
+      await shot(t, '4-constraints');
+
+      // the data as table: a value with a decimal comma
+      await t.tap(
+        find.descendant(
+          of: find.byType(Sidebar),
+          matching: find.text('transport.cdat'),
+        ),
+      );
+      await until(t, () => state.current!.name == 'transport.cdat');
+      final d = state.current!;
+      await t.tap(find.text('c[S,D]'));
+      await t.pump();
+      await shot(t, '5-data');
+      final data = d.text;
+      final grid = find.byType(DataGrid).first;
+      t.state<DataGridState>(grid).select(0, 1);
+      await t.pump();
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.pump();
+      final input = find.descendant(of: grid, matching: find.byType(TextField));
+      await t.enterText(input, '0,5');
+      await shot(t, '6-edit');
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.pump();
+      expect(d.data['c']!.tokens.first.value, 0.5);
+      expect(t.state<DataGridState>(grid).row, 1, reason: 'enter goes down');
+      expect(state.isOutdated(), isTrue);
+
+      // changed but unsaved data are used
+      await t.tap(find.text('Lösen'));
+      await until(t, () => state.running);
+      await until(t, () => !state.running);
+      expect(state.solutions!.solutions.single.value, lessThan(before));
+      expect(file('transport.cdat'), data);
+      d.editor.undo();
+      await t.pump();
+      expect(d.text, data);
+
+      // new entry of a set, the table over it gets a column
+      await t.tap(find.text('D'));
+      await t.pump();
+      await t.tap(find.text('Eintrag hinzufügen'));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField).last, 'Bad Belzig');
+      await t.pump();
+      await t.tap(find.text('OK'));
+      await t.pumpAndSettle();
+      expect(d.data.errors, isEmpty);
+      expect(d.data['D']!.tuples.last, ['Bad Belzig']);
+      await shot(t, '7-set');
+      await t.tap(find.text('Text'));
+      await t.pump(const Duration(milliseconds: 100));
+      await shot(t, '8-text');
+      await t.runAsync(state.saveAll);
+      await t.pump();
+      expect(file('transport.cdat'), d.text);
+      expect(state.unsaved, isEmpty);
+      await t.pump(const Duration(seconds: 1));
+    },
+    skip: home == null,
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
+  testWidgets(
+    'cancel in the window',
+    (t) async {
+      await t.runAsync(
+        () async => File(
+          '${dir.path}/hard.cmpl',
+        ).writeAsStringSync(File('test/data/hard.cmpl').readAsStringSync()),
+      );
+      await start(t);
+      await t.tap(
+        find.descendant(
+          of: find.byType(Sidebar),
+          matching: find.text('hard.cmpl'),
+        ),
+      );
+      await until(t, () => state.model == 'hard.cmpl');
+      await t.tap(find.text('Lösen'));
+      await until(t, () => state.output.text.contains('B&B'));
+      await shot(t, '9-running');
+      await t.tap(find.text('Abbrechen'));
+      await until(t, () => !state.running);
+      expect(state.status, RunStatus.cancelled);
+      expect(find.textContaining('Abgebrochen'), findsOneWidget);
+      await t.pump(const Duration(seconds: 1));
+    },
+    skip: home == null,
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets('changes by another program', (t) async {
+    await start(t);
+    await t.runAsync(() => state.open('transport.cdat'));
+    final f = File('${dir.path}/transport.cdat');
+    final later = DateTime.now().add(const Duration(seconds: 5));
+    f
+      ..writeAsStringSync('${f.readAsStringSync()}# one\n')
+      ..setLastModifiedSync(later);
+    expect(await t.runAsync(state.refresh), isEmpty);
+    expect(state.current!.text, endsWith('# one\n'));
+    expect(state.current!.dirty, isFalse);
+    state.current!.replace(0, 0, '# mine\n');
+    f
+      ..writeAsStringSync('${f.readAsStringSync()}# two\n')
+      ..setLastModifiedSync(later.add(const Duration(seconds: 5)));
+    expect(await t.runAsync(state.refresh), ['transport.cdat']);
+    expect(state.current!.text, startsWith('# mine\n'));
+    await t.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('no solution, no objective, Excel data', (t) async {
+    await start(t);
+    Future<RunStatus> solve(String name, String text) async {
+      await t.runAsync(() => state.createFile(name, text));
+      await t.runAsync(state.solve);
+      await t.pump(const Duration(seconds: 1));
+      return state.status;
+    }
+
+    const infeasible =
+        'var:\n x: integer[0..5];\nobj:\n x -> max;\ncon:\n x >= 7;\n';
+    expect(await solve('a.cmpl', infeasible), RunStatus.noSolution);
+    expect(
+      await solve('b.cmpl', infeasible.replaceFirst('integer', 'real')),
+      RunStatus.noSolution,
+    );
+    expect(await solve('c.cmpl', 'par:\n echo("Hallo");\n'), RunStatus.done);
+    expect(state.output.text, contains('Hallo'));
+    expect(await solve('d.cmpl', '%xlsdata\n'), RunStatus.failed);
+    expect(state.failure, 'run.xls');
+  }, skip: home == null);
+
+  testWidgets('missing cmpl is reported', (t) async {
+    await start(t);
+    final s = AppState(
+      state.prefs,
+      LocalBackend(null),
+      state.files,
+      state.strings,
+    );
+    await t.runAsync(() => s.openProject(dir.path));
+    await t.runAsync(s.solve);
+    expect((s.status, s.failure), (RunStatus.failed, 'cmplNotFound'));
+    await t.pump(const Duration(seconds: 1));
+  });
+}

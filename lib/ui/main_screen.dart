@@ -1,0 +1,792 @@
+/// Main window: project bar, files at the left, editor, results at the lower edge.
+library;
+
+import 'dart:async';
+import 'dart:ui' show AppExitResponse;
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+
+import '../app_state.dart';
+import '../backend/backend.dart';
+import '../backend/system.dart';
+import '../document.dart';
+import '../i18n/strings.dart';
+import '../model/cmpl_model.dart';
+import 'about.dart';
+import 'data_view.dart';
+import 'dialogs.dart';
+import 'editor_view.dart';
+import 'print.dart';
+import 'results_panel.dart';
+import 'sidebar.dart';
+import 'theme.dart';
+
+/// Entry of the menus, used for the menu bar of macOS and the one in the window alike.
+class Command {
+  final String label;
+  final VoidCallback? action;
+  final SingleActivator? shortcut;
+  const Command(this.label, this.action, [this.shortcut]);
+}
+
+class MainScreen extends StatefulWidget {
+  final AppState state;
+  final SystemActions? system;
+  const MainScreen({super.key, required this.state, this.system});
+
+  @override
+  State<MainScreen> createState() => MainScreenState();
+}
+
+class MainScreenState extends State<MainScreen> {
+  late final AppLifecycleListener _lifecycle;
+  bool _asking = false;
+
+  AppState get state => widget.state;
+  Strings get s => state.strings;
+  bool get _mac => defaultTargetPlatform == TargetPlatform.macOS;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: _refresh,
+      onExitRequested: () async =>
+          await leave() ? AppExitResponse.exit : AppExitResponse.cancel,
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  //*********** actions ************
+
+  /// runs [f] and shows errors, e.g. of the file system
+  Future<void> _try(Future<void> Function() f) async {
+    try {
+      await f();
+    } on BackendException catch (e) {
+      if (mounted) showNote(context, s(e.key, e.args));
+    } catch (e) {
+      if (mounted)
+        await ask<void>(context, s('error'), '$e', [(s('ok'), null)]);
+    }
+  }
+
+  /// other programs may have changed the files
+  Future<void> _refresh() async {
+    if (_asking || state.directory == null) return;
+    _asking = true;
+    try {
+      for (final name in await state.refresh()) {
+        if (!mounted) return;
+        final reload = await ask(context, name, s('file.changed'), [
+          (s('file.reload'), true),
+          (s('file.keepMine'), false),
+        ]);
+        if (reload == true) await state.reload(name);
+      }
+    } catch (_) {
+      // the folder is not available at the moment
+    } finally {
+      _asking = false;
+    }
+  }
+
+  /// before the project is left: question about unsaved changes, end of the computation; false: stay
+  Future<bool> leave() async {
+    final names = state.unsaved.map((d) => d.name).join('\n');
+    if (names.isNotEmpty) {
+      final save = await ask(
+        context,
+        s('unsaved.title'),
+        '${s('unsaved.text')}\n\n$names',
+        [(s('unsaved.discard'), false), (s('unsaved.save'), true)],
+      );
+      if (save == null) return false;
+      if (save) {
+        await _try(state.saveAll);
+        if (state.unsaved.isNotEmpty) return false;
+      }
+    }
+    await state.cancel();
+    return true;
+  }
+
+  Future<void> openPath(String path) => _try(() async {
+    final file = kindOfFile(path) == FileKind.model;
+    await state.openProject(
+      file ? p.dirname(path) : path,
+      file: file ? p.basename(path) : null,
+    );
+  });
+
+  Future<void> _openFolder() async {
+    if (!await leave()) return;
+    final dir = await getDirectoryPath(confirmButtonText: s('open'));
+    if (dir != null) await openPath(dir);
+  }
+
+  Future<void> _openModel() async {
+    if (!await leave()) return;
+    final f = await openFile(
+      acceptedTypeGroups: [
+        const XTypeGroup(label: 'CMPL', extensions: ['cmpl']),
+      ],
+    );
+    if (f != null) await openPath(f.path);
+  }
+
+  Future<void> _openRecent(String dir) async {
+    if (await leave()) await openPath(dir);
+  }
+
+  Future<void> _newFile() async {
+    final v = await askValues(context, s, s('file.new'), [s('file.name')]);
+    if (v == null) return;
+    var name = v.single;
+    if (p.extension(name).isEmpty) name = '$name.cmpl';
+    if (name.contains(RegExp(r'[/\\:*?"<>|]')) || name.startsWith('.')) {
+      if (mounted) showNote(context, s('file.badName'));
+      return;
+    }
+    await _try(
+      () => state.createFile(
+        name,
+        kindOfFile(name) == FileKind.model
+            ? 'par:\n\nvar:\n\nobj:\n\ncon:\n'
+            : '',
+      ),
+    );
+  }
+
+  Future<void> _open(String name) => _try(() async {
+    if (!state.missing.contains(name)) {
+      await state.open(name);
+      return;
+    }
+    final create = await ask(context, name, s('file.createText'), [
+      (s('cancel'), false),
+      (s('create'), true),
+    ]);
+    if (create == true) await state.createFile(name, '');
+  });
+
+  Future<void> _goToLine() async {
+    final d = state.current;
+    if (d == null) return;
+    final v = await askValues(context, s, s('edit.goToLine'), [s('edit.line')]);
+    final n = int.tryParse(v?.single ?? '');
+    if (n == null) return;
+    d.table = false;
+    d.goToLater(n);
+  }
+
+  Future<void> _openManual() async {
+    final ok = await widget.system!.openManual();
+    if (!ok && mounted) showNote(context, s('manual.missing'));
+  }
+
+  //*********** menus ************
+
+  SingleActivator _key(LogicalKeyboardKey k, {bool shift = false}) =>
+      SingleActivator(k, meta: _mac, control: !_mac, shift: shift);
+
+  List<(String, List<List<Command>>)> _menus() {
+    final d = state.current;
+    final project = state.directory != null;
+    final system = widget.system;
+    void edit(void Function(Document) f) {
+      if (d != null) f(d);
+    }
+
+    void find({bool replace = false}) => edit((d) {
+      d.setTable(false);
+      replace ? d.find.replaceMode() : d.find.findMode();
+    });
+    return [
+      (
+        s('menu.file'),
+        [
+          [
+            Command(
+              s('project.openFolder'),
+              _openFolder,
+              _key(LogicalKeyboardKey.keyO),
+            ),
+            Command(
+              s('project.openModel'),
+              _openModel,
+              _key(LogicalKeyboardKey.keyO, shift: true),
+            ),
+            Command(
+              s('file.new'),
+              project ? _newFile : null,
+              _key(LogicalKeyboardKey.keyN),
+            ),
+          ],
+          [
+            Command(
+              s('file.save'),
+              d == null ? null : () => _try(() => state.save(d)),
+              _key(LogicalKeyboardKey.keyS),
+            ),
+            Command(
+              s('file.saveAll'),
+              state.unsaved.isEmpty ? null : () => _try(state.saveAll),
+              _key(LogicalKeyboardKey.keyS, shift: true),
+            ),
+            Command(
+              s('file.print'),
+              d == null ? null : () => _try(() => printText(d.name, d.text)),
+              _key(LogicalKeyboardKey.keyP),
+            ),
+          ],
+          if (system != null)
+            [Command(s('window.new'), () => _try(system.newWindow))],
+        ],
+      ),
+      (
+        s('menu.edit'),
+        [
+          [
+            Command(s('edit.undo'), d == null ? null : d.editor.undo),
+            Command(s('edit.redo'), d == null ? null : d.editor.redo),
+          ],
+          [
+            Command(
+              '${s('find')} …',
+              d == null ? null : find,
+              _key(LogicalKeyboardKey.keyF),
+            ),
+            Command(
+              '${s('replace')} …',
+              d == null ? null : () => find(replace: true),
+            ),
+            Command(
+              '${s('edit.goToLine')} …',
+              d == null ? null : _goToLine,
+              _key(LogicalKeyboardKey.keyL),
+            ),
+          ],
+        ],
+      ),
+      (
+        s('menu.view'),
+        [
+          [
+            Command(
+              s('view.larger'),
+              () => state.fontSize++,
+              _key(LogicalKeyboardKey.equal),
+            ),
+            Command(
+              s('view.smaller'),
+              () => state.fontSize--,
+              _key(LogicalKeyboardKey.minus),
+            ),
+          ],
+          [
+            for (final l in supportedLanguages)
+              Command(
+                '${l == s.language ? '✓ ' : ''}${languageNames[l]}',
+                () => state.setLanguage(l),
+              ),
+          ],
+        ],
+      ),
+      (
+        s('menu.model'),
+        [
+          [
+            Command(
+              s('solve'),
+              state.model == null || state.running ? null : state.solve,
+              const SingleActivator(LogicalKeyboardKey.f5),
+            ),
+            Command(
+              s('check'),
+              state.model == null || state.running
+                  ? null
+                  : () => state.solve(checkOnly: true),
+              const SingleActivator(LogicalKeyboardKey.f7),
+            ),
+            Command(
+              s('stop'),
+              state.running && !state.cancelling ? state.cancel : null,
+              const SingleActivator(LogicalKeyboardKey.f6),
+            ),
+          ],
+          if (system?.openShell case final Future<void> Function() shell)
+            [Command('CmplShell', () => _try(shell))],
+        ],
+      ),
+      (
+        s('menu.help'),
+        [
+          if (system != null) [Command(s('manual'), () => _try(_openManual))],
+          if (!_mac) [Command(s('about'), () => showAbout(context, state))],
+        ],
+      ),
+    ];
+  }
+
+  Widget _withMenus(Widget child) {
+    final menus = _menus();
+    if (_mac) {
+      return PlatformMenuBar(
+        menus: [
+          PlatformMenu(
+            label: appName,
+            menus: [
+              PlatformMenuItemGroup(
+                members: [
+                  PlatformMenuItem(
+                    label: s('about'),
+                    onSelected: () => showAbout(context, state),
+                  ),
+                ],
+              ),
+              const PlatformMenuItemGroup(
+                members: [
+                  PlatformProvidedMenuItem(
+                    type: PlatformProvidedMenuItemType.hide,
+                  ),
+                  PlatformProvidedMenuItem(
+                    type: PlatformProvidedMenuItemType.hideOtherApplications,
+                  ),
+                  PlatformProvidedMenuItem(
+                    type: PlatformProvidedMenuItemType.showAllApplications,
+                  ),
+                ],
+              ),
+              const PlatformProvidedMenuItem(
+                type: PlatformProvidedMenuItemType.quit,
+              ),
+            ],
+          ),
+          for (final (label, groups) in menus)
+            PlatformMenu(
+              label: label,
+              menus: [
+                for (final g in groups)
+                  PlatformMenuItemGroup(
+                    members: [
+                      for (final c in g)
+                        PlatformMenuItem(
+                          label: c.label,
+                          shortcut: c.shortcut,
+                          onSelected: c.action,
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+        ],
+        child: child,
+      );
+    }
+    return CallbackShortcuts(
+      bindings: {
+        for (final (_, groups) in menus)
+          for (final g in groups)
+            for (final c in g)
+              if (c.shortcut != null && c.action != null)
+                c.shortcut!: c.action!,
+      },
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: MenuBar(
+                  style: const MenuStyle(
+                    elevation: WidgetStatePropertyAll(0),
+                    backgroundColor: WidgetStatePropertyAll(Ui.surface),
+                    shape: WidgetStatePropertyAll(RoundedRectangleBorder()),
+                  ),
+                  children: [
+                    for (final (label, groups) in menus)
+                      SubmenuButton(
+                        menuChildren: [
+                          for (final (i, g) in groups.indexed) ...[
+                            if (i > 0) const Divider(),
+                            for (final c in g)
+                              MenuItemButton(
+                                onPressed: c.action,
+                                shortcut: c.shortcut,
+                                child: Text(c.label),
+                              ),
+                          ],
+                        ],
+                        child: Text(label),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          Expanded(child: child),
+        ],
+      ),
+    );
+  }
+
+  //*********** window ************
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: state,
+    builder: (context, _) => _withMenus(
+      Scaffold(
+        body: state.directory == null
+            ? _welcome()
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _bar(),
+                  const Divider(),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, size) {
+                        final side = state
+                            .size('sidebar', 230)
+                            .clamp(140.0, size.maxWidth * 0.5);
+                        final low = state
+                            .size('results', 280)
+                            .clamp(90.0, size.maxHeight * 0.8);
+                        return Row(
+                          children: [
+                            SizedBox(
+                              width: side,
+                              child: Sidebar(
+                                state: state,
+                                onOpen: _open,
+                                onNew: _newFile,
+                              ),
+                            ),
+                            _Splitter(
+                              Axis.vertical,
+                              (d) => state.setSize('sidebar', side + d),
+                            ),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(child: _document()),
+                                  _Splitter(
+                                    Axis.horizontal,
+                                    (d) => state.setSize('results', low - d),
+                                  ),
+                                  SizedBox(
+                                    height: low,
+                                    child: ResultsPanel(state: state),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    ),
+  );
+
+  Widget _bar() => Container(
+    height: 50,
+    color: Ui.surface,
+    padding: const EdgeInsets.symmetric(horizontal: 12),
+    child: Row(
+      spacing: 8,
+      children: [
+        Expanded(
+          child: Row(
+            spacing: 8,
+            children: [
+              Flexible(
+                child: PopupMenuButton<VoidCallback>(
+                  tooltip: state.directory!,
+                  onSelected: (f) => f(),
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: _openFolder,
+                      height: 36,
+                      child: Text(s('project.openFolder')),
+                    ),
+                    PopupMenuItem(
+                      value: _openModel,
+                      height: 36,
+                      child: Text(s('project.openModel')),
+                    ),
+                    if (state.recent.length > 1) const PopupMenuDivider(),
+                    for (final r in state.recent.where(
+                      (r) => r != state.directory,
+                    ))
+                      PopupMenuItem(
+                        value: () => _openRecent(r),
+                        height: 36,
+                        child: Tooltip(message: r, child: Text(p.basename(r))),
+                      ),
+                  ],
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 6,
+                    children: [
+                      const Icon(
+                        Icons.folder_outlined,
+                        size: 18,
+                        color: Ui.textSecondary,
+                      ),
+                      Flexible(
+                        child: Text(
+                          state.projectName,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const Icon(
+                        Icons.expand_more,
+                        size: 17,
+                        color: Ui.textSecondary,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: state.unsaved.isEmpty
+                    ? null
+                    : () => _try(state.saveAll),
+                tooltip: s('file.saveAll'),
+                icon: const Icon(Icons.save_outlined, size: 19),
+              ),
+            ],
+          ),
+        ),
+        if (state.models.isNotEmpty)
+          Choice<String?>(
+            value: state.model,
+            tooltip: s('model.choose'),
+            items: {for (final m in state.models) m.name: m.name},
+            onChanged: (v) => _open(v!),
+          ),
+        if (state.solvers.isNotEmpty)
+          Choice<String?>(
+            value: state.solver,
+            tooltip: s('solver.choose'),
+            items: {
+              null: s('solver.model'),
+              for (final x in state.solvers) x: x,
+            },
+            onChanged: (v) => state.solver = v,
+          ),
+        if (state.running)
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: Ui.error),
+            onPressed: state.cancelling ? null : state.cancel,
+            icon: const Icon(Icons.stop, size: 18),
+            label: Text(s('stop')),
+          )
+        else
+          FilledButton.icon(
+            onPressed: state.model == null ? null : state.solve,
+            icon: const Icon(Icons.play_arrow, size: 18),
+            label: Text(s('solve')),
+          ),
+      ],
+    ),
+  );
+
+  Widget _document() {
+    final d = state.current;
+    if (d == null) {
+      return Center(
+        child: Text(
+          s(state.models.isEmpty ? 'project.empty' : 'project.choose'),
+          style: Ui.small,
+        ),
+      );
+    }
+    return ColoredBox(
+      color: Ui.surface,
+      child: ListenableBuilder(
+        listenable: d,
+        builder: (context, _) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              height: 40,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            d.name,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        if (d.dirty)
+                          const Padding(
+                            padding: EdgeInsets.only(left: 7),
+                            child: Icon(
+                              Icons.circle,
+                              size: 7,
+                              color: Ui.accent,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (d.kind == FileKind.data)
+                    Segments(
+                      values: {
+                        'table': s('view.table'),
+                        'text': s('view.text'),
+                      },
+                      value: d.table ? 'table' : 'text',
+                      onChanged: (v) => d.setTable(v == 'table'),
+                    ),
+                ],
+              ),
+            ),
+            const Divider(),
+            if (d.kind == FileKind.xls)
+              Container(
+                color: Ui.accentLight,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 6,
+                ),
+                child: Text(s('xls.later')),
+              ),
+            Expanded(
+              child: d.table
+                  ? CallbackShortcuts(
+                      bindings: {
+                        _key(LogicalKeyboardKey.keyZ): d.editor.undo,
+                        _key(LogicalKeyboardKey.keyZ, shift: true):
+                            d.editor.redo,
+                      },
+                      child: DataView(
+                        key: ObjectKey(d),
+                        document: d,
+                        strings: s,
+                      ),
+                    )
+                  : EditorView(state: state, document: d),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _welcome() => Center(
+    child: SizedBox(
+      width: 420,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            appName,
+            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 6),
+          Text(s('welcome'), style: const TextStyle(color: Ui.textSecondary)),
+          const SizedBox(height: 18),
+          Row(
+            spacing: 10,
+            children: [
+              FilledButton(
+                onPressed: _openFolder,
+                child: Text(s('project.openFolder')),
+              ),
+              OutlinedButton(
+                onPressed: _openModel,
+                child: Text(s('project.openModel')),
+              ),
+            ],
+          ),
+          const SizedBox(height: 22),
+          if (state.recent.isNotEmpty)
+            Text(s('project.recent').toUpperCase(), style: Ui.sectionLabel),
+          const SizedBox(height: 4),
+          for (final r in state.recent)
+            InkWell(
+              onTap: () => _openRecent(r),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
+                  children: [
+                    Text(
+                      p.basename(r),
+                      style: const TextStyle(color: Ui.accent),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        p.dirname(r),
+                        overflow: TextOverflow.ellipsis,
+                        style: Ui.small,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// line between two areas that can be moved
+class _Splitter extends StatelessWidget {
+  final Axis axis;
+  final ValueChanged<double> onMove;
+  const _Splitter(this.axis, this.onMove);
+
+  @override
+  Widget build(BuildContext context) {
+    final v = axis == Axis.vertical;
+    return MouseRegion(
+      cursor: v
+          ? SystemMouseCursors.resizeColumn
+          : SystemMouseCursors.resizeRow,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onPanUpdate: (d) => onMove(v ? d.delta.dx : d.delta.dy),
+        child: SizedBox(
+          width: v ? 5 : null,
+          height: v ? null : 5,
+          child: Center(
+            child: Container(
+              width: v ? 1 : null,
+              height: v ? null : 1,
+              color: Ui.border,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
