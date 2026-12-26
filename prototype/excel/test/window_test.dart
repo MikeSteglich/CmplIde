@@ -87,4 +87,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(field().controller!.text, '');
   });
+
+  testWidgets('German window: input, display, switch to English', (tester) async {
+    tester.platformDispatcher.localeTestValue = const Locale('de');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+    await openExample(tester, (_, _) async => ('', ''));
+    TextField field() => tester.widget<TextField>(find.byType(TextField));
+    final b4 = tester.getCenter(find.text('8').last), a18 = tester.getCenter(find.text('Rang der Lager')) + const Offset(0, 24);
+    expect(find.text('0,00'), findsOneWidget);
+    await tester.tapAt(a18);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '=summe(1,5;');
+    await tester.tapAt(b4);
+    await tester.pumpAndSettle();
+    expect(field().controller!.text, '=summe(1,5;B4');
+    await tester.enterText(find.byType(TextField), '=summe(1,5;B4)');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.text('9,5'), findsOneWidget);
+    await tester.tapAt(a18);
+    await tester.pumpAndSettle();
+    expect(field().controller!.text, '=SUMME(1,5;B4)');
+    await tester.tap(find.text('Formeln: Deutsch'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Formeln: Englisch').last);
+    await tester.pumpAndSettle();
+    expect(field().controller!.text, '=SUM(1.5,B4)');
+    expect(find.text('9.5'), findsOneWidget);
+  });
 }

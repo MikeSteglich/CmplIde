@@ -1,6 +1,8 @@
 // Formula text: Excel stores English function names, commas and decimal points.
 // Functions added after Excel 2007 carry a prefix in the file that no user ever sees.
 
+import 'formula_names_de.dart';
+
 final _future = _words('''
   ACOT ACOTH AGGREGATE ANCHORARRAY ARABIC ARRAYTOTEXT BASE BETA.DIST BETA.INV BINOM.DIST BINOM.DIST.RANGE
   BINOM.INV BITAND BITLSHIFT BITOR BITRSHIFT BITXOR BYCOL BYROW CEILING.MATH CEILING.PRECISE CHISQ.DIST
@@ -62,4 +64,65 @@ bool expectsReference(String text, int caret) {
   final before = text.substring(0, caret).trimRight();
   if ('"'.allMatches(before).length.isOdd) return false;
   return '=(,;+-*/^&<>:'.contains(before[before.length - 1]);
+}
+
+// Formulas as a German Excel shows them: =SUMME(A1;1,5) instead of =SUM(A1,1.5)
+
+final Map<String, String> _toGerman = {
+  for (final p in germanNames.trim().split(RegExp(r'\s+'))) p.split('=').first: p.split('=').last,
+};
+final Map<String, String> _toEnglish = {for (final e in _toGerman.entries) e.value: e.key};
+const _errors = {'#N/A': '#NV', '#VALUE!': '#WERT!', '#NUM!': '#ZAHL!', '#REF!': '#BEZUG!'};
+
+// strings, sheet names, table columns, errors | identifiers | numbers | separators
+RegExp _lexer(String point) => RegExp(
+    '("(?:[^"]|"")*"|\'(?:[^\']|\'\')*\'|\\[[^\\]]*\\]|#[A-Za-z0-9/]+[!?]?)'
+    '|([A-Za-z_\\\\\$\u00C0-\uFFFF][A-Za-z0-9_.\\\\\$\u00C0-\uFFFF]*)'
+    '|((?:[0-9]+(?:$point[0-9]*)?|$point[0-9]+)(?:[Ee][+-]?[0-9]+)?)'
+    '|([,.;{}])');
+final _english = _lexer(r'\.'), _german = _lexer(',');
+
+String localError(String s) => _errors[s] ?? s;
+
+String toGerman(String formula) {
+  var array = false;
+  return formula.replaceAllMapped(_english, (m) {
+    final w = m[0]!;
+    if (m[1] != null) return _errors[w] ?? w;
+    if (m[2] != null) return formula.startsWith('!', m.end) ? w : _toGerman[w] ?? w;
+    if (m[3] != null) return w.replaceAll('.', ',');
+    if (w == '{' || w == '}') array = w == '{';
+    return w == ',' ? (array ? '.' : ';') : w;
+  });
+}
+
+/// English function names are understood as well. Throws a [FormatException] if the separators are wrong.
+String fromGerman(String formula) {
+  var array = false;
+  return formula.replaceAllMapped(_german, (m) {
+    final w = m[0]!;
+    if (m[1] != null) return _errors.entries.where((e) => e.value == w.toUpperCase()).firstOrNull?.key ?? w;
+    if (m[2] != null) return formula.startsWith('!', m.end) ? w : _toEnglish[w.toUpperCase()] ?? w;
+    if (m[3] != null) {
+      if (w.startsWith(',') && RegExp(r'[\p{L}0-9)"]\s*$', unicode: true).hasMatch(formula.substring(0, m.start))) throw const FormatException();
+      return w.replaceAll(',', '.');
+    }
+    if (w == '{' || w == '}') array = w == '{';
+    if (w == ',' || (w == '.' && !array)) throw const FormatException();
+    return array ? (w == '.' ? ',' : w) : (w == ';' ? ',' : w);
+  });
+}
+
+/// 1,234.5 -> 1.234,5; other texts stay as they are.
+String germanNumber(String s) => RegExp(r'^[^0-9.,]*(\d{1,3}(,\d{3})+|\d+)(\.\d+)?([eE][+-]?\d+)?[^0-9.,]*$').hasMatch(s)
+    ? s.replaceAllMapped(RegExp('[.,]'), (m) => m[0] == '.' ? ',' : '.')
+    : s;
+
+/// Number typed by the user, null for other texts.
+double? parseNumber(String s, {required bool german}) {
+  final group = german ? r'\.' : ',';
+  var t = RegExp('^[+-]?\\d{1,3}($group\\d{3})+(\\D\\d*)?\$').hasMatch(s) ? s.replaceAll(german ? '.' : ',', '') : s;
+  t = t.replaceAll(',', '.');
+  final n = double.tryParse(t);
+  return n != null && n.isFinite ? n : null;
 }

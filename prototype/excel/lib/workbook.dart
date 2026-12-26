@@ -29,6 +29,9 @@ class Workbook {
     _excel.recalculate();
   }
 
+  /// Language of input and display. The file is always English.
+  bool german = false;
+
   Uint8List bytes;
   final Excel _excel;
   final Map<CellKey, String> _original = {}; // formulas in the file
@@ -55,10 +58,23 @@ class Workbook {
   }
 
   /// What the user edits.
+  String content(CellKey k) {
+    final f = formula(k), r = _record(k);
+    if (f != null) return '=${german ? toGerman(f) : f}';
+    return german && r?.$1 == 'n' ? germanNumber(r!.$2) : r?.$2 ?? '';
+  }
+
+  /// Value without format, numbers with a decimal point.
   String raw(CellKey k) => _record(k)?.$2 ?? '';
 
   /// What the cell shows.
   String text(CellKey k) {
+    final s = _text(k);
+    if (!german) return s;
+    return isError(k) ? localError(s) : _record(k)?.$1 == 'n' ? germanNumber(s) : s;
+  }
+
+  String _text(CellKey k) {
     final c = _cell(k), v = c?.value;
     if (c == null || v == null) return '';
     if (v is! FormulaCellValue) return c.displayText;
@@ -110,17 +126,28 @@ class Workbook {
   void edit(CellKey k, String input) {
     final t = input.trim();
     if (t.startsWith('=') && t.length > 1) {
-      final f = normalize(t.substring(1)), old = _changes[k], stored = _stored.containsKey(k), result = _stored[k];
+      Never unreadable() => throw XlsDataException(
+          0,
+          german
+              ? 'Die Formel $t ist nicht lesbar. Bitte Klammern prüfen, Argumente mit Semikolon trennen und Dezimalkomma benutzen, zum Beispiel =SUMME(A1;1,5).'
+              : 'Die Formel $t ist nicht lesbar. Bitte Klammern prüfen, Argumente mit Komma trennen und Dezimalpunkt benutzen, zum Beispiel =SUM(A1,1.5).');
+      final String f;
+      try {
+        f = normalize(german ? fromGerman(t.substring(1)) : t.substring(1));
+      } on FormatException {
+        unreadable();
+      }
+      final old = _changes[k], stored = _stored.containsKey(k), result = _stored[k];
       final before = formula(k) != null ? ('f', formula(k)!) : _record(k) ?? ('e', '');
       set({k: ('f', f)}, replaceFormulas: true);
-      if (text(k) != '#ERROR!') return;
+      if (_text(k) != '#ERROR!') return;
       set({k: before}, replaceFormulas: true);
       old == null ? _changes.remove(k) : _changes[k] = old;
       if (stored) _stored[k] = result;
-      throw XlsDataException(0, 'Die Formel =$f ist nicht lesbar. Bitte Klammern prüfen und Argumente mit Komma trennen, zum Beispiel =SUM(A1,B1).');
+      unreadable();
     }
-    final n = double.tryParse(t.replaceAll(',', '.'));
-    set({k: t.isEmpty ? ('e', '') : n != null && n.isFinite ? ('n', '$n') : ('s', t)}, replaceFormulas: true);
+    final n = parseNumber(t, german: german);
+    set({k: t.isEmpty ? ('e', '') : n != null ? ('n', '$n') : ('s', t)}, replaceFormulas: true);
   }
 
   /// Deletes the contents of the cells and returns their number. Formats stay.
@@ -140,7 +167,7 @@ class Workbook {
         for (var c = g.col1; c <= g.col2; c++) {
           final k = (sheet, r, c);
           if (isError(k)) {
-            throw XlsDataException(0, '${g.name}: Die Zelle ${cellName(k)} liefert ${text(k)}. Bitte die Formel${formula(k) == null ? '' : ' =${formula(k)}'} prüfen.');
+            throw XlsDataException(0, '${g.name}: Die Zelle ${cellName(k)} liefert ${text(k)}. Bitte die Formel${formula(k) == null ? '' : ' ${content(k)}'} prüfen.');
           }
           final v = _record(k);
           if (v != null) o.write('${g.id}\t$r\t$c\t${v.$1}\t${escapeField(v.$2)}\n');

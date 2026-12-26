@@ -32,10 +32,12 @@ The build needs CMake and fetches OpenXLSX at a fixed commit.
 
 Input starts by typing, with F2 or with a double click. While a formula is being entered, a click on a cell or a drag over a range inserts the reference. Delete clears the selected cells; Escape cancels the input.
 
+Formulas are shown and entered in German or English (`=SUMME(A1;1,5)` or `=SUM(A1,1.5)`), selected in the toolbar. The file always contains the English form. `lib/formula_names_de.dart` holds the German names, taken from Excel itself.
+
 ## Known limits
 
 - The solver is always HiGHS; `%solver` lines are ignored.
-- Formulas have to be entered as they are stored: English function names, commas and decimal points. There is no translation yet.
+- Text formats inside a formula, such as `TEXT(A1,"0.00")`, are not translated; Excel does not translate them either.
 - Array formulas of the file cannot be replaced or deleted; saving reports them.
 - There is no undo.
 - The window shows values, bold text and column widths, but no colours, borders, merged cells or charts. They stay in the file.

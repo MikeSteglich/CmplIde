@@ -40,6 +40,7 @@ class _MainWindowState extends State<MainWindow> {
   String _sheet = '', _status = 'Beispiel laden oder eine XlsData-Datei öffnen.', _bottom = '';
   bool _error = false, _busy = false;
   CellKey? _selected, _end; // active cell and opposite corner of the selection
+  bool _german = WidgetsBinding.instance.platformDispatcher.locale.languageCode == 'de';
   bool _editing = false, _dragging = false;
   CellKey? _refFrom, _refTo; // reference that the mouse inserts into the formula
   int _refStart = 0, _refStop = 0;
@@ -71,6 +72,7 @@ class _MainWindowState extends State<MainWindow> {
     if (files == null) return;
     final p = Project.open(await XlsDataLib.load(), files);
     final first = p.workbook.sheetName(p.plan.ranges.isEmpty ? p.plan.sheet : p.plan.ranges.first.sheet);
+    p.workbook.german = _german;
     _project = p;
     _sheet = first;
     _selected = _end = null;
@@ -105,10 +107,7 @@ class _MainWindowState extends State<MainWindow> {
     _status = 'Gespeichert: $path';
   });
 
-  String _content(CellKey k) {
-    final w = _project!.workbook, f = w.formula(k);
-    return f != null ? '=$f' : w.raw(k);
-  }
+  String _content(CellKey k) => _project!.workbook.content(k);
 
   // The field always has the focus, so that every keyboard layout and input
   // method works. Its text is selected until the user starts an input.
@@ -158,7 +157,7 @@ class _MainWindowState extends State<MainWindow> {
       w.edit(k, _edit.text);
       _error = w.text(k) == '#NAME?';
       _status = _error
-          ? '${cellName(k)}: unbekannter Name oder unbekannte Funktion. Funktionen bitte englisch eingeben, zum Beispiel SUM.'
+          ? '${cellName(k)}: unbekannter Name oder unbekannte Funktion. Funktionen bitte ${w.german ? 'deutsch eingeben, zum Beispiel SUMME' : 'englisch eingeben, zum Beispiel SUM'}.'
           : '${cellName(k)} geändert, Formeln neu berechnet.';
     } catch (e) {
       setState(() {
@@ -200,6 +199,12 @@ class _MainWindowState extends State<MainWindow> {
     }
     setState(_showContent);
   }
+
+  void _setLanguage(bool german) => setState(() {
+    _german = german;
+    _project?.workbook.german = german;
+    if (_selected != null) _showContent();
+  });
 
   /// Takes over a pending input before [f].
   void _finish(Future<void> Function() f) {
@@ -308,6 +313,15 @@ class _MainWindowState extends State<MainWindow> {
                 OutlinedButton(onPressed: _busy ? null : () => _open(platform.openFiles_), child: const Text('XlsData öffnen')),
                 FilledButton(onPressed: p == null || _busy ? null : () => _finish(_solve), child: const Text('Lösen')),
                 OutlinedButton(onPressed: p == null || _busy ? null : () => _finish(_save), child: const Text('Speichern unter')),
+                DropdownButton<bool>(
+                  value: _german,
+                  isDense: true,
+                  onChanged: _busy ? null : (v) => _finish(() async => _setLanguage(v!)),
+                  items: const [
+                    DropdownMenuItem(value: true, child: Text('Formeln: Deutsch')),
+                    DropdownMenuItem(value: false, child: Text('Formeln: Englisch')),
+                  ],
+                ),
                 if (p != null) ...[_legend('Eingabe', _inputColor), _legend('Ausgabe', _outputColor), _legend('Fehler', _errorColor)],
               ],
             ),
@@ -335,7 +349,11 @@ class _MainWindowState extends State<MainWindow> {
                         showCursor: _editing,
                         onTapOutside: (_) {}, // the mouse inserts references while the field keeps the focus
                         onEditingComplete: () => _commit(down: 1),
-                        decoration: const InputDecoration(isDense: true, border: OutlineInputBorder(), hintText: 'Wert oder Formel wie =SUM(A1,B1) eingeben, mit Enter übernehmen'),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          border: const OutlineInputBorder(),
+                          hintText: 'Wert oder Formel wie ${_german ? '=SUMME(A1;B1)' : '=SUM(A1,B1)'} eingeben, mit Enter übernehmen',
+                        ),
                       ),
                     ),
                   ),
