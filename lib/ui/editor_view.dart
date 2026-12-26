@@ -52,16 +52,20 @@ final cdatLanguage = Mode(
   ],
 );
 
-const _theme = {
-  'comment': TextStyle(color: Color(0xFF6B7785), fontStyle: FontStyle.italic),
-  'keyword': TextStyle(color: Color(0xFF174BA6), fontWeight: FontWeight.w600),
-  'type': TextStyle(color: Color(0xFF7A3E9D)),
-  'built_in': TextStyle(color: Color(0xFF7A3E9D)),
-  'literal': TextStyle(color: Color(0xFFB4690E)),
-  'number': TextStyle(color: Color(0xFFB4690E)),
-  'string': TextStyle(color: Color(0xFF1F7A45)),
-  'meta': TextStyle(color: Color(0xFFB0256A), fontWeight: FontWeight.w600),
-};
+Map<String, TextStyle> _theme() {
+  TextStyle c(int light, int dark, [FontWeight? weight]) =>
+      TextStyle(color: Color(Ui.dark ? dark : light), fontWeight: weight);
+  return {
+    'comment': c(0xFF6B7785, 0xFF8B95A3).copyWith(fontStyle: FontStyle.italic),
+    'keyword': c(0xFF174BA6, 0xFF8AB4F8, FontWeight.w600),
+    'type': c(0xFF7A3E9D, 0xFFCF9CEB),
+    'built_in': c(0xFF7A3E9D, 0xFFCF9CEB),
+    'literal': c(0xFFB4690E, 0xFFE9AE62),
+    'number': c(0xFFB4690E, 0xFFE9AE62),
+    'string': c(0xFF1F7A45, 0xFF7FCB9B),
+    'meta': c(0xFFB0256A, 0xFFF08DBB, FontWeight.w600),
+  };
+}
 
 const _fontSize = 13.0;
 
@@ -104,7 +108,7 @@ class EditorView extends StatelessWidget {
                 backgroundColor: Ui.surface,
                 cursorColor: Ui.accent,
                 cursorLineColor: Ui.surfaceAlt,
-                selectionColor: const Color(0x401D5FD1),
+                selectionColor: Ui.selection,
                 codeTheme: CodeHighlightTheme(
                   languages: {
                     d.kind == FileKind.data || d.kind == FileKind.xls
@@ -115,7 +119,7 @@ class EditorView extends StatelessWidget {
                           : cmplLanguage,
                     ),
                   },
-                  theme: _theme,
+                  theme: _theme(),
                 ),
               ),
               indicatorBuilder: (context, editor, chunks, notifier) =>
@@ -134,7 +138,7 @@ class EditorView extends StatelessWidget {
   Widget _message(CmplMessage m) => InkWell(
     onTap: () => document.goTo(m.line, m.column),
     child: Container(
-      color: m.isError ? Ui.errorLight : const Color(0xFFFFF6E5),
+      color: m.isError ? Ui.errorLight : Ui.warningLight,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       child: Text(
         '${state.strings('line', {'n': m.line})}: ${m.description}',
@@ -197,7 +201,7 @@ class _LinesPainter extends CustomPainter {
                 ? Ui.surface
                 : p.index == current
                 ? Ui.text
-                : const Color(0xFF9AA3AE),
+                : Ui.faint,
           ),
         ),
       )..layout();
@@ -293,7 +297,7 @@ class _PromptList extends StatelessWidget implements PreferredSizeWidget {
       elevation: 4,
       color: Ui.surface,
       shape: RoundedRectangleBorder(
-        side: const BorderSide(color: Ui.border),
+        side: BorderSide(color: Ui.border),
         borderRadius: BorderRadius.circular(Ui.radius),
       ),
       clipBehavior: Clip.antiAlias,
@@ -397,7 +401,7 @@ class FindPanel extends StatelessWidget implements PreferredSizeWidget {
     return Container(
       height: preferredSize.height,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: Ui.surfaceAlt,
         border: Border(bottom: BorderSide(color: Ui.border)),
       ),

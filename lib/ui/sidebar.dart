@@ -111,7 +111,7 @@ class Sidebar extends StatelessWidget {
               ),
             ),
             if (state.isDirty(name))
-              const Icon(Icons.circle, size: 7, color: Ui.accent),
+              Icon(Icons.circle, size: 7, color: Ui.accent),
           ],
         ),
       ),

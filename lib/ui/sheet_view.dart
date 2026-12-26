@@ -42,7 +42,7 @@ class SheetView extends StatefulWidget {
 
 class SheetViewState extends State<SheetView> {
   static const _rowHeight = 24.0, _headerWidth = 48.0;
-  static const _reference = Color(0xFFC4611A);
+  static Color get _reference => Color(Ui.dark ? 0xFFE89A5B : 0xFFC4611A);
 
   final _input = TextEditingController();
   final _focus = FocusNode();
@@ -447,7 +447,7 @@ class SheetViewState extends State<SheetView> {
         Container(
           color: Ui.errorLight,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: Text(_error!, style: const TextStyle(color: Ui.error)),
+          child: Text(_error!, style: TextStyle(color: Ui.error)),
         ),
       const Divider(),
       Expanded(
@@ -565,7 +565,7 @@ class SheetViewState extends State<SheetView> {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: marked && r + c > 0 ? Ui.accentLight : Ui.surfaceAlt,
-        border: const Border(
+        border: Border(
           right: BorderSide(color: Ui.border),
           bottom: BorderSide(color: Ui.border),
         ),
@@ -603,7 +603,7 @@ class SheetViewState extends State<SheetView> {
             _ =>
               _book.isNumber(k) ? Alignment.centerRight : Alignment.centerLeft,
           };
-    const line = BorderSide(color: Ui.border);
+    final line = BorderSide(color: Ui.border);
     // the outline of a range stays visible in cells with their own colour
     BorderSide side(bool edge) =>
         edge ? BorderSide(color: r!.color, width: 1.5) : BorderSide.none;
@@ -622,7 +622,7 @@ class SheetViewState extends State<SheetView> {
           alignment: align,
           decoration: BoxDecoration(
             color: _book.isError(k) ? Ui.errorLight : fill ?? r?.fill,
-            border: const Border(right: line, bottom: line),
+            border: Border(right: line, bottom: line),
           ),
           foregroundDecoration: k == _cell
               ? BoxDecoration(border: Border.all(color: Ui.accent, width: 2))
@@ -630,7 +630,7 @@ class SheetViewState extends State<SheetView> {
               ? BoxDecoration(border: Border.all(color: _reference, width: 2))
               : BoxDecoration(
                   color: !_editing && _within(k, _cell, _file.end)
-                      ? const Color(0x261D5FD1)
+                      ? Ui.cells
                       : null,
                   border: r == null
                       ? null
@@ -650,7 +650,10 @@ class SheetViewState extends State<SheetView> {
               fontSize: 13,
               color: _book.isError(k)
                   ? Ui.error
-                  : _color(style?.fontColor.colorHex ?? '') ?? Ui.text,
+                  : Ui.cellText(
+                      _color(style?.fontColor.colorHex ?? ''),
+                      fill ?? r?.fill,
+                    ),
               fontWeight: style?.isBold ?? false ? FontWeight.w600 : null,
               fontStyle: style?.isItalic ?? false ? FontStyle.italic : null,
               fontFeatures: Ui.tabular,

@@ -2,8 +2,10 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show ThemeMode;
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -37,6 +39,9 @@ class ModelFiles {
   final List<String> files; // data and included files as named in the model
   const ModelFiles(this.name, this.files);
 }
+
+/// file opened before, with its project
+typedef RecentFile = ({String directory, String name});
 
 class AppState extends ChangeNotifier {
   final SharedPreferences prefs;
@@ -100,7 +105,76 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// light, dark or as the system
+  ThemeMode get look =>
+      ThemeMode.values.asNameMap()[prefs.getString('look')] ?? ThemeMode.system;
+  void setLook(ThemeMode v) {
+    prefs.setString('look', v.name);
+    notifyListeners();
+  }
+
+  /// CMPL server and the key for it, used as soon as there is the new server
+  String get serverUrl => prefs.getString('server.url') ?? '';
+  String get apiKey => prefs.getString('server.apiKey') ?? '';
+  void setServer(String url, String apiKey) {
+    prefs.setString('server.url', url);
+    prefs.setString('server.apiKey', apiKey);
+    notifyListeners();
+  }
+
+  /// projects opened last
   List<String> get recent => prefs.getStringList('recent') ?? const [];
+
+  /// files opened last, the current one first
+  List<RecentFile> get recentFiles => [
+    for (final e in prefs.getStringList('recentFiles') ?? const <String>[])
+      if (jsonDecode(e) case [final String d, final String n])
+        (directory: d, name: n),
+  ];
+
+  Future<void> _remember(String dir, String name) async {
+    await prefs.reload(); // another window may have added files
+    final e = jsonEncode([dir, name]);
+    final old = prefs.getStringList('recentFiles') ?? const [];
+    await prefs.setStringList(
+      'recentFiles',
+      [e, ...old.where((x) => x != e)].take(15).toList(),
+    );
+    await prefs.setString('file:$dir', name);
+  }
+
+  /// false: the file is gone and no longer in the list
+  Future<bool> recentExists(RecentFile f) async {
+    if (await files.exists(f.directory, f.name)) return true;
+    final e = jsonEncode([f.directory, f.name]);
+    await prefs.setStringList('recentFiles', [
+      ...?prefs.getStringList('recentFiles')?.where((x) => x != e),
+    ]);
+    notifyListeners();
+    return false;
+  }
+
+  /// false: the folder is gone and no longer in the list
+  Future<bool> projectExists(String dir) async {
+    try {
+      await files.list(dir);
+      return true;
+    } catch (_) {
+      await prefs.setStringList(
+        'recent',
+        recent.where((d) => d != dir).toList(),
+      );
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<void> clearRecent() async {
+    await prefs.remove('recentFiles');
+    // the open project stays: it is opened again at the next start
+    await prefs.setStringList('recent', [?directory]);
+    notifyListeners();
+  }
 
   Future<void> setLanguage(String language) async {
     strings = await Strings.load(language);
@@ -390,7 +464,7 @@ class AppState extends ChangeNotifier {
     final b = await openBook(name);
     if (dir != directory) return;
     currentBook = b;
-    await prefs.setString('file:$dir', name);
+    await _remember(dir, name);
     notifyListeners();
   }
 
@@ -410,7 +484,7 @@ class AppState extends ChangeNotifier {
     }
     current = d;
     currentBook = null;
-    await prefs.setString('file:$dir', name);
+    await _remember(dir, name);
     if (d.kind == FileKind.model) {
       model = name;
     } else if (model == null || !filesOf(model!).contains(name)) {

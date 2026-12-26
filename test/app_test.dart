@@ -8,8 +8,8 @@ import 'package:cmpl_ide/ui/grid.dart';
 import 'package:cmpl_ide/ui/main_screen.dart';
 import 'package:cmpl_ide/ui/sheet_view.dart';
 import 'package:cmpl_ide/ui/sidebar.dart';
+import 'package:cmpl_ide/ui/studio_app.dart';
 import 'package:cmpl_ide/ui/theme.dart';
-import 'package:cmpl_ide/ui/zoom.dart';
 import 'package:cmpl_ide/xls/workbook.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -106,13 +106,8 @@ void main() {
     await t.pumpWidget(
       RepaintBoundary(
         key: const ValueKey('window'),
-        child: MaterialApp(
-          theme: buildTheme(),
-          builder: (context, child) => ListenableBuilder(
-            listenable: state,
-            builder: (context, _) => Zoom(zoom: state.zoom, child: child!),
-          ),
-          debugShowCheckedModeBanner: false,
+        child: StudioApp(
+          state: state,
           home: MainScreen(key: screen, state: state),
         ),
       ),
@@ -265,6 +260,104 @@ void main() {
     skip: home == null,
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
+
+  testWidgets('dark look and files opened last', (t) async {
+    for (final f in Directory('test/data/excel').listSync().whereType<File>()) {
+      f.copySync('${dir.path}/${f.uri.pathSegments.last}');
+    }
+    final other = Directory.systemTemp.createTempSync('other');
+    addTearDown(() => other.deleteSync(recursive: true));
+    File('${other.path}/small.cmpl').writeAsStringSync('var:\n x: real;\n');
+    await start(t);
+    Color back() =>
+        t.widget<Material>(find.byType(Material).first).color ??
+        Theme.of(t.element(find.byType(MainScreen))).colorScheme.surface;
+    final light = Theme.of(t.element(find.byType(MainScreen))).brightness;
+    expect(light, Brightness.light);
+    final before = back();
+
+    // as the system, then fixed
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(t.platformDispatcher.clearAllTestValues);
+    await t.pump();
+    expect(Ui.dark, isTrue);
+    expect(back(), isNot(before));
+    state.setLook(ThemeMode.light);
+    await t.pump();
+    expect(Ui.dark, isFalse);
+    state.setLook(ThemeMode.dark);
+    await t.pump();
+    expect(Ui.dark, isTrue);
+    await shot(t, 'dark-model');
+    for (final f in ['transport.cdat', 'transport.xdat', 'transport.xlsx']) {
+      state.open(
+        f,
+      ); // not in runAsync: the view may already be reading the file
+      await until(t, () => state.currentFile!.name == f);
+      await shot(t, 'dark-$f');
+    }
+
+    // settings: a wrong address is refused, the entries are saved
+    await t.tap(find.byTooltip('Einstellungen'));
+    await t.pumpAndSettle();
+    final fields = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
+    await t.enterText(fields.first, 'server');
+    await t.enterText(fields.last, 'key-1');
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('http://'), findsOneWidget);
+    expect(state.apiKey, '');
+    await t.enterText(fields.first, 'https://cmpl.example.org/v1');
+    await t.pumpAndSettle();
+    await shot(t, 'dark-settings');
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(state.serverUrl, 'https://cmpl.example.org/v1');
+    expect(state.apiKey, 'key-1');
+
+    state.setLook(ThemeMode.system);
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    await t.pump();
+    expect(Ui.dark, isFalse);
+
+    // the last file first, each one once
+    await t.runAsync(() => state.open('transport.cdat'));
+    expect(state.recentFiles.map((f) => f.name).take(3), [
+      'transport.cdat',
+      'transport.xlsx',
+      'transport.xdat',
+    ]);
+    expect(state.recentFiles.toSet().length, state.recentFiles.length);
+    await t.runAsync(() => state.openProject(other.path));
+    await t.pump();
+    expect(state.recentFiles.first.name, 'small.cmpl');
+    expect(state.recent, [other.path, dir.path]);
+
+    // from the menu into the other project
+    await t.tap(find.text('Ablage'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Zuletzt geöffnet'));
+    await t.pumpAndSettle();
+    await shot(t, 'recent-menu');
+    await t.tap(find.textContaining('transport.xlsx –'));
+    await until(t, () => state.currentFile?.name == 'transport.xlsx');
+    expect(state.directory, dir.path);
+
+    // a file that is gone leaves the list
+    File('${other.path}/small.cmpl').deleteSync();
+    final gone = state.recentFiles.firstWhere((f) => f.name == 'small.cmpl');
+    expect(await t.runAsync(() => state.recentExists(gone)), isFalse);
+    expect(state.recentFiles, isNot(contains(gone)));
+    await t.runAsync(state.clearRecent);
+    await t.pump();
+    expect(state.recentFiles, isEmpty);
+    expect(state.recent, [dir.path]);
+    await t.pump(const Duration(seconds: 1));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('changes by another program', (t) async {
     await start(t);

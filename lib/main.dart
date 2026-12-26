@@ -9,8 +9,7 @@ import 'package:window_manager/window_manager.dart';
 import 'app_state.dart';
 import 'backend/system.dart';
 import 'ui/main_screen.dart';
-import 'ui/theme.dart';
-import 'ui/zoom.dart';
+import 'ui/studio_app.dart';
 
 /// args: model file to open, --new: without the last project
 Future<void> main(List<String> args) async {
@@ -100,14 +99,12 @@ class _CmplStudioState extends State<CmplStudio> with WindowListener {
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: appName,
-    debugShowCheckedModeBanner: false,
-    theme: buildTheme(),
-    builder: (context, child) => ListenableBuilder(
-      listenable: widget.state,
-      builder: (context, _) => Zoom(zoom: widget.state.zoom, child: child!),
-    ),
+  Widget build(BuildContext context) => StudioApp(
+    state: widget.state,
+    onLook: _setLook,
     home: MainScreen(key: _screen, state: widget.state, system: widget.system),
   );
+
+  /// title bar of the window
+  void _setLook(Brightness b) => windowManager.setBrightness(b);
 }

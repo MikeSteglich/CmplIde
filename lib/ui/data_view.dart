@@ -62,7 +62,7 @@ class _DataViewState extends State<DataView> {
         Expanded(
           child: Text(
             '${s('line', {'n': x.line})}: ${s('err.${x.key}', x.args)}',
-            style: const TextStyle(color: Ui.error),
+            style: TextStyle(color: Ui.error),
           ),
         ),
         TextButton(
@@ -107,11 +107,7 @@ class _DataViewState extends State<DataView> {
                         ),
                       ),
                       if (e.error != null)
-                        const Icon(
-                          Icons.error_outline,
-                          size: 15,
-                          color: Ui.error,
-                        )
+                        Icon(Icons.error_outline, size: 15, color: Ui.error)
                       else
                         Text(s('kind.${e.kind.name}'), style: Ui.small),
                     ],
@@ -149,7 +145,7 @@ class _DataViewState extends State<DataView> {
                     child: Text(
                       '${e.label}  ·  ${_description(e)}',
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Ui.textSecondary),
+                      style: TextStyle(color: Ui.textSecondary),
                     ),
                   ),
                   if (e.kind == DataKind.set || e.kind == DataKind.indices) ...[

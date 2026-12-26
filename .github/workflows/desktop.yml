@@ -1,0 +1,159 @@
+# Cmpl Studio with CMPL for Windows, Linux and macOS (Apple silicon), each built and tested on its own system
+# (Cmpl2/dist/buildDist.py, branch DevCmpl3).
+#
+# Started by hand (Actions -> Desktop builds, once this file is on the default branch) or by a push whose commit
+# message names the systems, e.g. [build linux] or [build windows macos]. The repository is private: every run costs
+# Actions minutes, those of macOS count most.
+name: Desktop builds
+
+on:
+  workflow_dispatch:
+    inputs:
+      systems:
+        description: Systems to build
+        default: linux windows macos
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  systems:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build ')
+    outputs:
+      include: ${{ steps.choose.outputs.include }}
+    steps:
+      - id: choose
+        env:
+          TEXT: ${{ inputs.systems || github.event.head_commit.message }}
+          BY_HAND: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, re
+          text = os.environ['TEXT']
+          if os.environ['BY_HAND'] != 'true':
+              text = ' '.join(re.findall(r'\[build ([a-z ]+)\]', text))
+          systems = {
+              'linux': {'name': 'Linux', 'os': 'ubuntu-22.04', 'file': '*.tar.gz', 'args': ''},
+              'windows': {'name': 'Windows', 'os': 'windows-latest', 'file': '*.zip', 'args': ''},
+              'macos': {'name': 'macOS', 'os': 'macos-15', 'file': '*.dmg', 'args': '--dmg'},
+          }
+          print('include=' + json.dumps([v for k, v in systems.items() if k in text.split()]))
+          PY
+
+  build:
+    needs: systems
+    if: needs.systems.outputs.include != '[]'
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.systems.outputs.include) }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: CmplIde
+      - uses: actions/checkout@v4
+        with:
+          repository: MikeSteglich/Cmpl2
+          ref: DevCmpl3
+          path: Cmpl2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Nuitka
+        run: python -m pip install nuitka xlwings
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.4
+          cache: true
+
+      - name: Linux - GTK, compilers and a virtual screen
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev g++ make patchelf xvfb imagemagick
+
+      # CMPL is compiled with MinGW-w64 (UCRT), the app with Visual Studio
+      - name: Windows - MSYS2 with MinGW
+        if: runner.os == 'Windows'
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-make make
+          path-type: inherit
+
+      - name: macOS - HiGHS cache
+        if: runner.os == 'macOS'
+        uses: actions/cache@v4
+        with:
+          path: Cmpl2/dist/cache/highs-*-macos*-universal
+          key: highs-macOS-${{ hashFiles('Cmpl2/dist/buildDist.py') }}
+
+      - name: Build and test the distribution
+        working-directory: Cmpl2
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            msys=$(cygpath -u "$MSYS2_LOCATION")
+            export PATH="$msys/ucrt64/bin:$PATH:$msys/usr/bin"
+          fi
+          python dist/buildDist.py --no-server ${{ matrix.args }}
+
+      - name: Tests of the app with this CMPL
+        working-directory: CmplIde
+        run: |
+          home=$(ls -d ../Cmpl2/dist/build/*/Cmpl2 | head -1)
+          if [ "$RUNNER_OS" = macOS ]; then home="$home/Cmpl Studio.app/Contents/Resources/cmpl"; fi
+          home=$(cd "$home" && (pwd -W 2>/dev/null || pwd))
+          CMPLHOME="$home/" flutter test
+
+      - name: macOS - start the app
+        if: runner.os == 'macOS'
+        run: |
+          open -n Cmpl2/dist/build/*/Cmpl2/"Cmpl Studio.app"
+          sleep 15
+          pgrep -fl "Cmpl Studio.app/Contents/MacOS"
+          screencapture -x start-macos.png || true
+
+      - name: Linux - start the app
+        if: runner.os == 'Linux'
+        run: |
+          cd Cmpl2/dist/build/*/Cmpl2/"Cmpl Studio"
+          xvfb-run -s "-screen 0 1400x900x24" bash -c '
+            "./Cmpl Studio" & pid=$!; sleep 15
+            import -window root "$GITHUB_WORKSPACE/start-linux.png"
+            kill -0 $pid && kill $pid'
+
+      - name: Windows - start the app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $app = Get-ChildItem Cmpl2/dist/build/*/Cmpl2/'Cmpl Studio'/'Cmpl Studio.exe'
+          $p = Start-Process $app.FullName -PassThru
+          Start-Sleep 15
+          if ($p.HasExited) { throw "The app ended with code $($p.ExitCode)" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $b = New-Object System.Drawing.Bitmap $s.Width, $s.Height
+          [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size)
+          $b.Save("$env:GITHUB_WORKSPACE/start-windows.png")
+          Stop-Process $p
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            Cmpl2/dist/out/${{ matrix.file }}
+            start-*.png
+          retention-days: 14

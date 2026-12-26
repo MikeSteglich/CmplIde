@@ -149,7 +149,7 @@ class ResultsPanel extends StatelessWidget {
         if (failure != null)
           ListTile(
             dense: true,
-            leading: const Icon(Icons.error_outline, size: 18, color: Ui.error),
+            leading: Icon(Icons.error_outline, size: 18, color: Ui.error),
             title: SelectableText(s(failure, state.failureArgs)),
             subtitle: state.failure != 'run.fatal'
                 ? null
@@ -176,7 +176,7 @@ class ResultsPanel extends StatelessWidget {
                           ? '${m.file}, ${s('line', {'n': m.line})}'
                           : m.file,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Ui.accent),
+                      style: TextStyle(color: Ui.accent),
                     ),
                   ),
                   Expanded(child: Text(m.description)),
@@ -714,7 +714,7 @@ class Choice<T> extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 220),
             child: Text(items[value] ?? '', overflow: TextOverflow.ellipsis),
           ),
-          const Icon(Icons.expand_more, size: 17, color: Ui.textSecondary),
+          Icon(Icons.expand_more, size: 17, color: Ui.textSecondary),
         ],
       ),
     ),

@@ -352,7 +352,7 @@ class DataGridState extends State<DataGrid> {
                     : Ui.surfaceAlt),
           border: selected
               ? Border.all(color: Ui.accent, width: 2)
-              : const Border(
+              : Border(
                   right: BorderSide(color: Ui.border),
                   bottom: BorderSide(color: Ui.border),
                 ),

@@ -24,9 +24,13 @@ class XlsView extends StatefulWidget {
 }
 
 class _XlsViewState extends State<XlsView> {
-  static const _set = Color(0xFF7B5CC4), _setFill = Color(0xFFEFEAFA);
-  static const _data = Color(0xFF1D5FD1), _dataFill = Color(0xFFE6EEFC);
-  static const _out = Color(0xFFC25A0E), _outFill = Color(0xFFFCEFE3);
+  static Color _c(int light, int dark) => Color(Ui.dark ? dark : light);
+  static Color get _set => _c(0xFF7B5CC4, 0xFFB79CF0);
+  static Color get _setFill => _c(0xFFEFEAFA, 0xFF352C4C);
+  static Color get _data => _c(0xFF1D5FD1, 0xFF7AAAF8);
+  static Color get _dataFill => _c(0xFFE6EEFC, 0xFF23344F);
+  static Color get _out => _c(0xFFC25A0E, 0xFFEB9A5C);
+  static Color get _outFill => _c(0xFFFCEFE3, 0xFF452F1E);
 
   XlsDataLib? _lib;
   int? _line; // of the chosen range in the text
@@ -282,7 +286,7 @@ class _XlsViewState extends State<XlsView> {
                 padding: const EdgeInsets.all(8),
                 child: Text(
                   '${errorLine == 0 ? '' : '${s('line', {'n': errorLine})}: '}${_text(error)}',
-                  style: const TextStyle(color: Ui.error),
+                  style: TextStyle(color: Ui.error),
                 ),
               ),
             ),
@@ -343,14 +347,10 @@ class _XlsViewState extends State<XlsView> {
                       overflow: TextOverflow.ellipsis,
                       style: value == null || items.contains(value)
                           ? null
-                          : const TextStyle(color: Ui.error),
+                          : TextStyle(color: Ui.error),
                     ),
                   ),
-                  const Icon(
-                    Icons.expand_more,
-                    size: 16,
-                    color: Ui.textSecondary,
-                  ),
+                  Icon(Icons.expand_more, size: 16, color: Ui.textSecondary),
                 ],
               ),
             ),

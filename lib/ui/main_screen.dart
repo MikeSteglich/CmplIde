@@ -24,6 +24,7 @@ import 'dialogs.dart';
 import 'editor_view.dart';
 import 'print.dart';
 import 'results_panel.dart';
+import 'settings_dialog.dart';
 import 'sheet_view.dart';
 import 'sidebar.dart';
 import 'theme.dart';
@@ -37,7 +38,15 @@ class Command {
 
   /// further keys for the same, not shown in the menu
   final List<SingleActivator> more;
-  const Command(this.label, this.action, [this.shortcut, this.more = const []]);
+
+  /// entries of a submenu
+  final List<List<Command>>? sub;
+  const Command(this.label, this.action, [this.shortcut, this.more = const []])
+    : sub = null;
+  const Command.menu(this.label, this.sub)
+    : action = null,
+      shortcut = null,
+      more = const [];
 }
 
 class MainScreen extends StatefulWidget {
@@ -154,7 +163,52 @@ class MainScreenState extends State<MainScreen> {
   }
 
   Future<void> _openRecent(String dir) async {
-    if (await leave()) await openPath(dir);
+    if (!await leave()) return;
+    await _try(() async {
+      if (!await state.projectExists(dir)) {
+        throw BackendException('recentMissing', {'name': dir});
+      }
+      await state.openProject(dir);
+    });
+  }
+
+  Future<void> _openRecentFile(RecentFile f) => _try(() async {
+    if (!await state.recentExists(f)) {
+      throw BackendException('recentMissing', {
+        'name': p.join(f.directory, f.name),
+      });
+    }
+    if (f.directory == state.directory) {
+      await state.open(f.name);
+    } else if (await leave()) {
+      await state.openProject(f.directory, file: f.name);
+    }
+  });
+
+  /// files and projects opened last
+  List<List<Command>> _recentMenu() {
+    final files = state.recentFiles;
+    final projects = state.recent.where((d) => d != state.directory);
+    return [
+      if (files.isNotEmpty)
+        [
+          for (final f in files)
+            Command(
+              '${f.name} – ${p.basename(f.directory)}',
+              () => _openRecentFile(f),
+            ),
+        ],
+      if (projects.isNotEmpty)
+        [
+          for (final d in projects)
+            Command(
+              s('project.named', {'name': p.basename(d)}),
+              () => _openRecent(d),
+            ),
+        ],
+      if (files.isNotEmpty || projects.isNotEmpty)
+        [Command(s('recent.clear'), state.clearRecent)],
+    ];
   }
 
   Future<void> _newFile() async {
@@ -275,6 +329,8 @@ class MainScreenState extends State<MainScreen> {
               _openModel,
               _key(LogicalKeyboardKey.keyO, shift: true),
             ),
+            if (_recentMenu() case final m when m.isNotEmpty)
+              Command.menu(s('project.recent'), m),
             Command(
               s('file.new'),
               project ? _newFile : null,
@@ -300,6 +356,7 @@ class MainScreenState extends State<MainScreen> {
           ],
           if (system != null)
             [Command(s('window.new'), () => _try(system.newWindow))],
+          if (!_mac) [_settings],
         ],
       ),
       (
@@ -357,6 +414,13 @@ class MainScreenState extends State<MainScreen> {
             ),
           ],
           [
+            for (final m in ThemeMode.values)
+              Command(
+                '${m == state.look ? '✓ ' : ''}${s('look.${m.name}')}',
+                () => state.setLook(m),
+              ),
+          ],
+          [
             for (final l in supportedLanguages)
               Command(
                 '${l == s.language ? '✓ ' : ''}${languageNames[l]}',
@@ -401,6 +465,44 @@ class MainScreenState extends State<MainScreen> {
     ];
   }
 
+  PlatformMenuItem _platformItem(Command c) => c.sub == null
+      ? PlatformMenuItem(
+          label: c.label,
+          shortcut: c.shortcut,
+          onSelected: c.action,
+        )
+      : PlatformMenu(
+          label: c.label,
+          menus: [
+            for (final g in c.sub!)
+              PlatformMenuItemGroup(
+                members: [for (final x in g) _platformItem(x)],
+              ),
+          ],
+        );
+
+  Widget _menuItem(Command c) => c.sub == null
+      ? MenuItemButton(
+          onPressed: c.action,
+          shortcut: c.shortcut,
+          child: Text(c.label),
+        )
+      : SubmenuButton(
+          menuChildren: [
+            for (final (i, g) in c.sub!.indexed) ...[
+              if (i > 0) const Divider(),
+              for (final x in g) _menuItem(x),
+            ],
+          ],
+          child: Text(c.label),
+        );
+
+  Command get _settings => Command(
+    s('settings.menu'),
+    () => showSettings(context, state),
+    _key(LogicalKeyboardKey.comma),
+  );
+
   Widget _withMenus(Widget child) {
     final menus = _menus();
     // on macOS the menu bar of the system handles its shortcuts itself
@@ -424,6 +526,7 @@ class MainScreenState extends State<MainScreen> {
                   ),
                 ],
               ),
+              PlatformMenuItemGroup(members: [_platformItem(_settings)]),
               const PlatformMenuItemGroup(
                 members: [
                   PlatformProvidedMenuItem(
@@ -448,14 +551,7 @@ class MainScreenState extends State<MainScreen> {
               menus: [
                 for (final g in groups)
                   PlatformMenuItemGroup(
-                    members: [
-                      for (final c in g)
-                        PlatformMenuItem(
-                          label: c.label,
-                          shortcut: c.shortcut,
-                          onSelected: c.action,
-                        ),
-                    ],
+                    members: [for (final c in g) _platformItem(c)],
                   ),
               ],
             ),
@@ -471,7 +567,7 @@ class MainScreenState extends State<MainScreen> {
             children: [
               Expanded(
                 child: MenuBar(
-                  style: const MenuStyle(
+                  style: MenuStyle(
                     elevation: WidgetStatePropertyAll(0),
                     backgroundColor: WidgetStatePropertyAll(Ui.surface),
                     shape: WidgetStatePropertyAll(RoundedRectangleBorder()),
@@ -482,12 +578,7 @@ class MainScreenState extends State<MainScreen> {
                         menuChildren: [
                           for (final (i, g) in groups.indexed) ...[
                             if (i > 0) const Divider(),
-                            for (final c in g)
-                              MenuItemButton(
-                                onPressed: c.action,
-                                shortcut: c.shortcut,
-                                child: Text(c.label),
-                              ),
+                            for (final c in g) _menuItem(c),
                           ],
                         ],
                         child: Text(label),
@@ -607,7 +698,7 @@ class MainScreenState extends State<MainScreen> {
                     mainAxisSize: MainAxisSize.min,
                     spacing: 6,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.folder_outlined,
                         size: 18,
                         color: Ui.textSecondary,
@@ -622,7 +713,7 @@ class MainScreenState extends State<MainScreen> {
                           ),
                         ),
                       ),
-                      const Icon(
+                      Icon(
                         Icons.expand_more,
                         size: 17,
                         color: Ui.textSecondary,
@@ -660,7 +751,10 @@ class MainScreenState extends State<MainScreen> {
           ),
         if (state.running)
           FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: Ui.error),
+            style: FilledButton.styleFrom(
+              backgroundColor: Ui.error,
+              foregroundColor: Ui.onAccent,
+            ),
             onPressed: state.cancelling ? null : state.cancel,
             icon: const Icon(Icons.stop, size: 18),
             label: Text(s('stop')),
@@ -671,6 +765,11 @@ class MainScreenState extends State<MainScreen> {
             icon: const Icon(Icons.play_arrow, size: 18),
             label: Text(s('solve')),
           ),
+        IconButton(
+          onPressed: _settings.action,
+          tooltip: s('settings'),
+          icon: const Icon(Icons.settings_outlined, size: 19),
+        ),
       ],
     ),
   );
@@ -767,7 +866,7 @@ class MainScreenState extends State<MainScreen> {
                 ),
               ),
               if (dirty)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.only(left: 7),
                   child: Icon(Icons.circle, size: 7, color: Ui.accent),
                 ),
@@ -791,7 +890,7 @@ class MainScreenState extends State<MainScreen> {
             style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 6),
-          Text(s('welcome'), style: const TextStyle(color: Ui.textSecondary)),
+          Text(s('welcome'), style: TextStyle(color: Ui.textSecondary)),
           const SizedBox(height: 18),
           Row(
             spacing: 10,
@@ -807,32 +906,39 @@ class MainScreenState extends State<MainScreen> {
             ],
           ),
           const SizedBox(height: 22),
-          if (state.recent.isNotEmpty)
-            Text(s('project.recent').toUpperCase(), style: Ui.sectionLabel),
-          const SizedBox(height: 4),
-          for (final r in state.recent)
-            InkWell(
-              onTap: () => _openRecent(r),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 5),
-                child: Row(
-                  children: [
-                    Text(
-                      p.basename(r),
-                      style: const TextStyle(color: Ui.accent),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        p.dirname(r),
-                        overflow: TextOverflow.ellipsis,
-                        style: Ui.small,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+          if (state.recentFiles.isNotEmpty) ...[
+            Text(s('recent.files').toUpperCase(), style: Ui.sectionLabel),
+            const SizedBox(height: 4),
+            for (final f in state.recentFiles.take(6))
+              _recent(f.name, f.directory, () => _openRecentFile(f)),
+            const SizedBox(height: 14),
+          ],
+          if (state.recent.isNotEmpty) ...[
+            Text(s('recent.projects').toUpperCase(), style: Ui.sectionLabel),
+            const SizedBox(height: 4),
+            for (final r in state.recent.take(6))
+              _recent(p.basename(r), p.dirname(r), () => _openRecent(r)),
+          ],
+        ],
+      ),
+    ),
+  );
+
+  Widget _recent(String name, String place, VoidCallback onTap) => InkWell(
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          Text(name, style: TextStyle(color: Ui.accent)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              place,
+              overflow: TextOverflow.ellipsis,
+              style: Ui.small,
             ),
+          ),
         ],
       ),
     ),

@@ -5,24 +5,50 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 abstract final class Ui {
-  static const background = Color(0xFFF4F5F7);
-  static const surface = Color(0xFFFFFFFF);
-  static const surfaceAlt = Color(0xFFF7F8FA);
-  static const border = Color(0xFFE2E5EA);
-  static const inputBorder = Color(0xFFCDD2D9);
-  static const text = Color(0xFF1A1D21);
-  static const textSecondary = Color(0xFF5B6470);
-  static const textMuted = Color(0xFF3B424B);
-  static const accent = Color(0xFF1D5FD1);
-  static const accentLight = Color(0xFFEAF1FD);
-  static const ok = Color(0xFF1F8A4C);
-  static const warning = Color(0xFFB4690E);
-  static const error = Color(0xFFC0362C);
-  static const errorLight = Color(0xFFFCECEA);
+  /// dark look, set by StudioApp, which then builds the whole window again
+  static bool dark = false;
+  static Color _c(int light, int dark) => Color(Ui.dark ? dark : light);
+
+  static Color get background => _c(0xFFF4F5F7, 0xFF16181C);
+  static Color get surface => _c(0xFFFFFFFF, 0xFF1E2126);
+  static Color get surfaceAlt => _c(0xFFF7F8FA, 0xFF262A31);
+  static Color get border => _c(0xFFE2E5EA, 0xFF363C45);
+  static Color get inputBorder => _c(0xFFCDD2D9, 0xFF4E5663);
+  static Color get text => _c(0xFF1A1D21, 0xFFE6E8EB);
+  static Color get textSecondary => _c(0xFF5B6470, 0xFFA3ABB6);
+  static Color get textMuted => _c(0xFF3B424B, 0xFFC6CCD4);
+  static Color get accent => _c(0xFF1D5FD1, 0xFF7AAAF8);
+  static Color get accentLight => _c(0xFFEAF1FD, 0xFF27395A);
+  static Color get ok => _c(0xFF1F8A4C, 0xFF5CC489);
+  static Color get warning => _c(0xFFB4690E, 0xFFE2A552);
+  static Color get error => _c(0xFFC0362C, 0xFFF28B82);
+  static Color get errorLight => _c(0xFFFCECEA, 0xFF46282A);
+  static Color get warningLight => _c(0xFFFFF6E5, 0xFF3D3220);
+
+  /// text on a button in accent or error colour
+  static Color get onAccent => _c(0xFFFFFFFF, 0xFF10192A);
+  static Color get faint => _c(0xFF9AA3AE, 0xFF717A87);
+  static Color get selection => _c(0x401D5FD1, 0x507AAAF8);
+  static Color get cells => _c(0x261D5FD1, 0x337AAAF8);
+
+  /// [font] of a cell on [fill], both as in the Excel file or null: legible in the dark look, too
+  static Color cellText(Color? font, Color? fill) {
+    if (!dark) return font ?? text;
+    final back = (fill ?? surface).computeLuminance();
+    final f = font ?? const Color(0xFF1A1D21), l = f.computeLuminance();
+    final contrast = l > back
+        ? (l + 0.05) / (back + 0.05)
+        : (back + 0.05) / (l + 0.05);
+    if (contrast >= 4) return f;
+    if (font == null) return text;
+    final hsl = HSLColor.fromColor(f);
+    // the same colour, but light on dark cells and dark on light ones
+    return hsl.withLightness(back < 0.2 ? 0.78 : 0.22).toColor();
+  }
 
   static const radius = 6.0;
-  static const small = TextStyle(fontSize: 12, color: textSecondary);
-  static const sectionLabel = TextStyle(
+  static TextStyle get small => TextStyle(fontSize: 12, color: textSecondary);
+  static TextStyle get sectionLabel => TextStyle(
     fontSize: 11,
     fontWeight: FontWeight.w600,
     letterSpacing: 0.6,
@@ -40,30 +66,26 @@ abstract final class Ui {
 ThemeData buildTheme() {
   final outline = OutlineInputBorder(
     borderRadius: BorderRadius.circular(Ui.radius),
-    borderSide: const BorderSide(color: Ui.inputBorder),
+    borderSide: BorderSide(color: Ui.inputBorder),
   );
   final shape = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(Ui.radius),
   );
   const size = Size(0, 34);
   const padding = EdgeInsets.symmetric(horizontal: 14);
-  final base = Typography.blackMountainView.apply(
-    bodyColor: Ui.text,
-    displayColor: Ui.text,
-  );
+  final base =
+      (Ui.dark ? Typography.whiteMountainView : Typography.blackMountainView)
+          .apply(bodyColor: Ui.text, displayColor: Ui.text);
   return ThemeData(
     colorScheme: ColorScheme.fromSeed(
-      seedColor: Ui.accent,
+      seedColor: const Color(0xFF1D5FD1),
+      brightness: Ui.dark ? Brightness.dark : Brightness.light,
       surface: Ui.surface,
-    ).copyWith(primary: Ui.accent),
+    ).copyWith(primary: Ui.accent, onPrimary: Ui.onAccent, onSurface: Ui.text),
     scaffoldBackgroundColor: Ui.background,
     visualDensity: VisualDensity.standard,
     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-    dividerTheme: const DividerThemeData(
-      color: Ui.border,
-      space: 1,
-      thickness: 1,
-    ),
+    dividerTheme: DividerThemeData(color: Ui.border, space: 1, thickness: 1),
     textTheme: base.copyWith(
       bodyMedium: base.bodyMedium?.copyWith(fontSize: 13),
       bodyLarge: base.bodyLarge?.copyWith(fontSize: 13),
@@ -76,7 +98,7 @@ ThemeData buildTheme() {
       border: outline,
       enabledBorder: outline,
       focusedBorder: outline.copyWith(
-        borderSide: const BorderSide(color: Ui.accent, width: 1.5),
+        borderSide: BorderSide(color: Ui.accent, width: 1.5),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
@@ -91,7 +113,7 @@ ThemeData buildTheme() {
         minimumSize: size,
         padding: padding,
         foregroundColor: Ui.text,
-        side: const BorderSide(color: Ui.inputBorder),
+        side: BorderSide(color: Ui.inputBorder),
         shape: shape,
       ),
     ),
@@ -103,7 +125,7 @@ ThemeData buildTheme() {
         shape: shape,
       ),
     ),
-    menuTheme: const MenuThemeData(
+    menuTheme: MenuThemeData(
       style: MenuStyle(
         backgroundColor: WidgetStatePropertyAll(Ui.surface),
         elevation: WidgetStatePropertyAll(4),
@@ -111,7 +133,7 @@ ThemeData buildTheme() {
     ),
     tooltipTheme: TooltipThemeData(
       waitDuration: const Duration(milliseconds: 600),
-      textStyle: const TextStyle(fontSize: 12, color: Ui.text),
+      textStyle: TextStyle(fontSize: 12, color: Ui.text),
       decoration: BoxDecoration(
         color: Ui.surface,
         borderRadius: BorderRadius.circular(Ui.radius),
