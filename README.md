@@ -30,6 +30,7 @@ Cmpl Studio is part of the CMPL distribution, which is built by `Cmpl2/dist/buil
 | `native` | build of the C++ library for XlsData (cell ranges, CmplData, cells of the solution) and for writing `.xlsx` files with OpenXLSX. Its source is part of cmpl, `src/XlsData` in Cmpl2, and is fetched at a fixed commit |
 | `lib/ui` | user interface |
 | `assets/i18n` | texts in German and English |
+| `assets/icon` | app icon: sources (SVG) and the picture shown in the app |
 
 ## Running CMPL
 

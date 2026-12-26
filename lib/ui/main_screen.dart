@@ -895,9 +895,15 @@ class MainScreenState extends State<MainScreen> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            appName,
-            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600),
+          const Row(
+            spacing: 14,
+            children: [
+              Logo(48),
+              Text(
+                appName,
+                style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600),
+              ),
+            ],
           ),
           const SizedBox(height: 6),
           Text(s('welcome'), style: TextStyle(color: Ui.textSecondary)),

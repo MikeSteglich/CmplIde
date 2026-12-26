@@ -6,9 +6,15 @@ Future<void> showAbout(BuildContext context, AppState state) =>
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text(
-          '$appName 2.0.0',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+        title: const Row(
+          spacing: 14,
+          children: [
+            Logo(56),
+            Text(
+              '$appName 2.0.0',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+            ),
+          ],
         ),
         content: SizedBox(
           width: 420,
@@ -34,3 +40,16 @@ Future<void> showAbout(BuildContext context, AppState state) =>
         ],
       ),
     );
+
+class Logo extends StatelessWidget {
+  final double size;
+  const Logo(this.size, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+    'assets/icon/cmpl_studio.png',
+    width: size,
+    height: size,
+    filterQuality: FilterQuality.medium,
+  );
+}
