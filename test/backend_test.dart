@@ -151,10 +151,36 @@ void main() {
     });
 
     test('a broken end is noticed', () async {
+      final fake = File('${dir.path}/home/bin/cmpl')
+        ..createSync(recursive: true);
+      fake.writeAsStringSync('#!/bin/sh\ncat > /dev/null\nkill -SEGV \$\$\n');
+      await Process.run('chmod', ['+x', fake.path]);
+      final run = await LocalBackend('${dir.path}/home').solve(request(_model));
+      expect((await run.result).broken, isTrue);
+    }, skip: Platform.isWindows);
+
+    test('error in the data, needs cmpl from 26 December 2026', () async {
       final run = await backend.solve(
         request(_model, unsaved: {'d.cdat': '$_data%z[Q] < 1 >\n'}),
       );
-      expect((await run.result).broken, isTrue);
+      final r = await run.result;
+      expect(r.broken, isFalse);
+      expect(
+        r.messages!.messages.first.description,
+        contains("unknown set 'Q'"),
+      );
+    });
+
+    test('nonlinear model, needs SCIP', () async {
+      final run = await backend.solve(
+        request(
+          'var: { i in 1..2: x[i]: real[0..10000]; }\n'
+          'obj: costs: 10 * x[1] + 20 * x[2] -> min;\n'
+          'con: x[1]^0.5 * x[2]^0.5 >= 100;\n',
+        ),
+      );
+      final r = await run.result;
+      expect(r.solutions!.solutions.single.value, closeTo(2828.43, 0.1));
     });
 
     test('missing runtime', () {

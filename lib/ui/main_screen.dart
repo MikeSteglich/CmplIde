@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' show max;
 import 'dart:ui' show AppExitResponse;
 
 import 'package:file_selector/file_selector.dart';
@@ -30,7 +31,10 @@ class Command {
   final String label;
   final VoidCallback? action;
   final SingleActivator? shortcut;
-  const Command(this.label, this.action, [this.shortcut]);
+
+  /// further keys for the same, not shown in the menu
+  final List<SingleActivator> more;
+  const Command(this.label, this.action, [this.shortcut, this.more = const []]);
 }
 
 class MainScreen extends StatefulWidget {
@@ -282,15 +286,29 @@ class MainScreenState extends State<MainScreen> {
         s('menu.view'),
         [
           [
+            // + is a key of its own on a German keyboard, on an English one it is = with shift
             Command(
               s('view.larger'),
-              () => state.fontSize++,
-              _key(LogicalKeyboardKey.equal),
+              state.zoomIn,
+              _key(LogicalKeyboardKey.add),
+              [
+                _key(LogicalKeyboardKey.equal),
+                if (!_mac) _key(LogicalKeyboardKey.add, shift: true),
+                if (!_mac) _key(LogicalKeyboardKey.equal, shift: true),
+                _key(LogicalKeyboardKey.numpadAdd),
+              ],
             ),
             Command(
               s('view.smaller'),
-              () => state.fontSize--,
+              state.zoomOut,
               _key(LogicalKeyboardKey.minus),
+              [_key(LogicalKeyboardKey.numpadSubtract)],
+            ),
+            Command(
+              s('view.normal'),
+              state.zoomReset,
+              _key(LogicalKeyboardKey.digit0),
+              [_key(LogicalKeyboardKey.numpad0)],
             ),
           ],
           [
@@ -340,6 +358,13 @@ class MainScreenState extends State<MainScreen> {
 
   Widget _withMenus(Widget child) {
     final menus = _menus();
+    // on macOS the menu bar of the system handles its shortcuts itself
+    final keys = {
+      for (final (_, groups) in menus)
+        for (final c in groups.expand((g) => g))
+          if (c.action != null)
+            for (final k in [if (!_mac) ?c.shortcut, ...c.more]) k: c.action!,
+    };
     if (_mac) {
       return PlatformMenuBar(
         menus: [
@@ -390,17 +415,11 @@ class MainScreenState extends State<MainScreen> {
               ],
             ),
         ],
-        child: child,
+        child: CallbackShortcuts(bindings: keys, child: child),
       );
     }
     return CallbackShortcuts(
-      bindings: {
-        for (final (_, groups) in menus)
-          for (final g in groups)
-            for (final c in g)
-              if (c.shortcut != null && c.action != null)
-                c.shortcut!: c.action!,
-      },
+      bindings: keys,
       child: Column(
         children: [
           Row(
@@ -461,7 +480,7 @@ class MainScreenState extends State<MainScreen> {
                             .clamp(140.0, size.maxWidth * 0.5);
                         final low = state
                             .size('results', 280)
-                            .clamp(90.0, size.maxHeight * 0.8);
+                            .clamp(90.0, max<double>(90, size.maxHeight - 200));
                         return Row(
                           children: [
                             SizedBox(

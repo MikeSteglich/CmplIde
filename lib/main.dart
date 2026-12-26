@@ -10,6 +10,7 @@ import 'app_state.dart';
 import 'backend/system.dart';
 import 'ui/main_screen.dart';
 import 'ui/theme.dart';
+import 'ui/zoom.dart';
 
 /// args: model file to open, --new: without the last project
 Future<void> main(List<String> args) async {
@@ -103,6 +104,10 @@ class _CmplStudioState extends State<CmplStudio> with WindowListener {
     title: appName,
     debugShowCheckedModeBanner: false,
     theme: buildTheme(),
+    builder: (context, child) => ListenableBuilder(
+      listenable: widget.state,
+      builder: (context, _) => Zoom(zoom: widget.state.zoom, child: child!),
+    ),
     home: MainScreen(key: _screen, state: widget.state, system: widget.system),
   );
 }

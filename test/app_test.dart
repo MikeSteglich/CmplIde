@@ -8,6 +8,7 @@ import 'package:cmpl_ide/ui/grid.dart';
 import 'package:cmpl_ide/ui/main_screen.dart';
 import 'package:cmpl_ide/ui/sidebar.dart';
 import 'package:cmpl_ide/ui/theme.dart';
+import 'package:cmpl_ide/ui/zoom.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -23,7 +24,7 @@ void main() {
   final screen = GlobalKey<MainScreenState>();
 
   setUpAll(() async {
-    if (shots == null) return;
+    // real fonts: the letters of the test font are much wider
     final flutter = Platform.environment['FLUTTER_ROOT']!;
     Future<void> font(String family, List<String> files) async {
       final l = FontLoader(family);
@@ -42,7 +43,8 @@ void main() {
       ]);
     }
     await font('MaterialIcons', ['$fonts/MaterialIcons-Regular.otf']);
-    await font('Menlo', ['/System/Library/Fonts/Menlo.ttc']);
+    if (Platform.isMacOS)
+      await font('Menlo', ['/System/Library/Fonts/Menlo.ttc']);
   });
 
   setUp(() {
@@ -104,6 +106,10 @@ void main() {
         key: const ValueKey('window'),
         child: MaterialApp(
           theme: buildTheme(),
+          builder: (context, child) => ListenableBuilder(
+            listenable: state,
+            builder: (context, _) => Zoom(zoom: state.zoom, child: child!),
+          ),
           debugShowCheckedModeBanner: false,
           home: MainScreen(key: screen, state: state),
         ),
@@ -286,6 +292,91 @@ void main() {
     expect(await solve('d.cmpl', '%xlsdata\n'), RunStatus.failed);
     expect(state.failure, 'run.xls');
   }, skip: home == null);
+
+  for (final platform in [TargetPlatform.windows, TargetPlatform.macOS]) {
+    testWidgets('zoom with the keyboard', (t) async {
+      await start(t);
+      final mac = platform == TargetPlatform.macOS;
+      final command = mac
+          ? LogicalKeyboardKey.metaLeft
+          : LogicalKeyboardKey.controlLeft;
+      Future<double> press(LogicalKeyboardKey k) async {
+        await t.sendKeyDownEvent(command);
+        await t.sendKeyEvent(k);
+        await t.sendKeyUpEvent(command);
+        await t.pump();
+        return state.zoom;
+      }
+
+      final text = find.text('Lösen');
+      final width = t.getRect(text).width;
+      // the main keys belong to the menu bar of the system on macOS
+      final (plus, minus) = mac
+          ? (LogicalKeyboardKey.numpadAdd, LogicalKeyboardKey.numpadSubtract)
+          : (LogicalKeyboardKey.equal, LogicalKeyboardKey.minus);
+      // + of a German keyboard cannot be simulated: it has to be bound
+      bool isPlus(ShortcutActivator? a) =>
+          a is SingleActivator &&
+          a.trigger == LogicalKeyboardKey.add &&
+          (mac ? a.meta : a.control) &&
+          !a.shift;
+      if (mac) {
+        final bar = t.widget<PlatformMenuBar>(find.byType(PlatformMenuBar));
+        final items = bar.menus
+            .expand((m) => m.descendants)
+            .expand((i) => [i, ...i.members]);
+        final item = items.singleWhere((i) => isPlus(i.shortcut));
+        expect(item.label, 'Vergrößern');
+      } else {
+        final keys = t
+            .widgetList<CallbackShortcuts>(find.byType(CallbackShortcuts))
+            .expand((c) => c.bindings.keys);
+        expect(keys.where(isPlus), hasLength(1));
+      }
+      expect(await press(plus), 1.1);
+      expect(await press(LogicalKeyboardKey.equal), 1.25);
+      expect(await press(plus), 1.5);
+      expect(t.getRect(text).width, closeTo(width * 1.5, 0.1));
+      expect(t.takeException(), isNull);
+      await shot(t, mac ? '10-zoom' : '11-zoom');
+
+      // clicks are still at their place
+      state.setSize('results', 120);
+      await t.pump();
+      await t.tap(
+        find.descendant(
+          of: find.byType(Sidebar),
+          matching: find.text('transport.cdat'),
+        ),
+      );
+      await until(t, () => state.current!.name == 'transport.cdat');
+      await t.tap(find.text('c[S,D]'));
+      await t.pump();
+      await t.tap(find.text('13'));
+      await t.pump();
+      expect(t.state<DataGridState>(find.byType(DataGrid).first).row, 1);
+      expect(state.current!.element, 'c');
+      expect(await press(minus), 1.25);
+      for (var i = 0; i < 9; i++) {
+        await press(plus);
+      }
+      expect(state.zoom, AppState.zooms.last);
+      expect(t.takeException(), isNull);
+      for (var i = 0; i < 14; i++) {
+        await press(minus);
+      }
+      expect(state.zoom, AppState.zooms.first);
+      expect(t.takeException(), isNull);
+      expect(
+        await press(
+          mac ? LogicalKeyboardKey.numpad0 : LogicalKeyboardKey.digit0,
+        ),
+        1,
+      );
+      expect(state.current!.dirty, isFalse);
+      await t.pump(const Duration(seconds: 1));
+    }, variant: TargetPlatformVariant.only(platform));
+  }
 
   testWidgets('missing cmpl is reported', (t) async {
     await start(t);

@@ -62,11 +62,35 @@ class AppState extends ChangeNotifier {
 
   //*********** settings ************
 
-  double get fontSize => prefs.getDouble('fontSize') ?? 13;
-  set fontSize(double v) {
-    prefs.setDouble('fontSize', v.clamp(8, 40).toDouble());
+  static const zooms = [
+    0.5,
+    0.67,
+    0.75,
+    0.8,
+    0.9,
+    1.0,
+    1.1,
+    1.25,
+    1.5,
+    1.75,
+    2.0,
+    2.5,
+  ];
+
+  /// size of the whole user interface
+  double get zoom => prefs.getDouble('zoom') ?? 1;
+  void _setZoom(double v) {
+    prefs.setDouble('zoom', v);
     notifyListeners();
   }
+
+  void zoomIn() => _setZoom(
+    zooms.firstWhere((z) => z > zoom + 0.01, orElse: () => zooms.last),
+  );
+  void zoomOut() => _setZoom(
+    zooms.lastWhere((z) => z < zoom - 0.01, orElse: () => zooms.first),
+  );
+  void zoomReset() => _setZoom(1);
 
   double size(String key, double standard) => prefs.getDouble(key) ?? standard;
   void setSize(String key, double v) {

@@ -137,46 +137,64 @@ class _DataViewState extends State<DataView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          height: 42,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${e.label}  ·  ${_description(e)}',
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Ui.textSecondary),
-                ),
-              ),
-              if (e.kind == DataKind.set || e.kind == DataKind.indices) ...[
-                TextButton.icon(
-                  onPressed: () => _add(data, e),
-                  icon: const Icon(Icons.add, size: 17),
-                  label: Text(
-                    s(
-                      e.kind == DataKind.set
-                          ? 'data.addElement'
-                          : 'data.addRow',
+        LayoutBuilder(
+          builder: (context, box) {
+            final narrow = box.maxWidth < 460;
+            return Container(
+              height: 42,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${e.label}  ·  ${_description(e)}',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Ui.textSecondary),
                     ),
                   ),
-                ),
-                TextButton.icon(
-                  onPressed: _row >= 0 && _row < _rows(e)
-                      ? () => _remove(data, e)
-                      : null,
-                  icon: const Icon(Icons.remove, size: 17),
-                  label: Text(s('data.remove')),
-                ),
-              ],
-            ],
-          ),
+                  if (e.kind == DataKind.set || e.kind == DataKind.indices) ...[
+                    _button(
+                      Icons.add,
+                      s(
+                        e.kind == DataKind.set
+                            ? 'data.addElement'
+                            : 'data.addRow',
+                      ),
+                      () => _add(data, e),
+                      short: narrow,
+                    ),
+                    _button(
+                      Icons.remove,
+                      s('data.remove'),
+                      _row >= 0 && _row < _rows(e)
+                          ? () => _remove(data, e)
+                          : null,
+                      short: narrow,
+                    ),
+                  ],
+                ],
+              ),
+            );
+          },
         ),
         const Divider(),
         Expanded(child: _table(data, e)),
       ],
     );
   }
+
+  static Widget _button(
+    IconData icon,
+    String label,
+    VoidCallback? f, {
+    required bool short,
+  }) => short
+      ? IconButton(onPressed: f, tooltip: label, icon: Icon(icon, size: 17))
+      : TextButton.icon(
+          onPressed: f,
+          icon: Icon(icon, size: 17),
+          label: Text(label),
+        );
 
   int _rows(DataElement e) =>
       e.kind == DataKind.set ? e.items.length : e.rowCount;

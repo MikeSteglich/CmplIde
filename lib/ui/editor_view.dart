@@ -63,6 +63,8 @@ const _theme = {
   'meta': TextStyle(color: Color(0xFFB0256A), fontWeight: FontWeight.w600),
 };
 
+const _fontSize = 13.0;
+
 class EditorView extends StatelessWidget {
   final AppState state;
   final Document document;
@@ -95,7 +97,7 @@ class EditorView extends StatelessWidget {
                       multiLineSuffix: '*/',
                     ),
               style: CodeEditorStyle(
-                fontSize: state.fontSize,
+                fontSize: _fontSize,
                 fontFamily: Ui.monospace,
                 fontHeight: 1.45,
                 textColor: Ui.text,
@@ -117,7 +119,7 @@ class EditorView extends StatelessWidget {
                 ),
               ),
               indicatorBuilder: (context, editor, chunks, notifier) =>
-                  _Lines(editor, notifier, messages, state.fontSize),
+                  _Lines(editor, notifier, messages, _fontSize),
               findBuilder: (context, controller, readOnly) =>
                   FindPanel(controller: controller, state: state),
               toolbarController: _ContextMenu(state),
@@ -495,7 +497,10 @@ class _ContextMenu implements SelectionToolbarController {
     required ValueNotifier<bool> visibility,
   }) {
     final s = state.strings;
-    final o = anchors.primaryAnchor;
+    // the position is one of the window, the menu is laid out in the enlarged area
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final o = overlay.globalToLocal(anchors.primaryAnchor);
     showMenu<VoidCallback>(
       context: context,
       position: RelativeRect.fromSize(

@@ -10,6 +10,8 @@ Cmpl Studio is part of the CMPL distribution, which is built by `Cmpl2/dist/buil
 - **Editor** for CMPL models and CmplData with syntax highlighting, suggestions for names from the model and its data, find and replace.
 - **CmplData as table:** sets and parameters can be changed as table or as text. A change in the table touches only the places concerned, comments and layout stay. A new, removed or renamed element of a set is carried over to the parameters over this set. Ranges copied in Excel can be pasted.
 - **Solving** (F5), **checking** (F7) and **cancelling** (F6). Unsaved changes are used without saving the files. Cancelling stops cmpl with all its child processes.
+- **Zooming** the whole window with Cmd/Ctrl and +, - or 0 (original size).
+- **Nonlinear models** with SCIP, if it is part of the CMPL runtime.
 - **Results:** solution as table, list of variables and constraints, messages with a jump to the line, live output of cmpl and the solver.
 - German and English.
 
