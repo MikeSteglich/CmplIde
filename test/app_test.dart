@@ -93,6 +93,18 @@ void main() {
     await t.pump();
   }
 
+  /// The files are read again some time after a change. A read begun in the last pump would never end and keep its
+  /// file open, which Windows then does not delete.
+  Future<void> finish(WidgetTester t) async {
+    await t.pump(const Duration(seconds: 1));
+    for (var i = 0; i < 20; i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await t.pump();
+    }
+  }
+
   Future<void> shot(WidgetTester t, String name) async {
     if (shots == null) return;
     final b = t.renderObject<RenderRepaintBoundary>(
@@ -249,7 +261,7 @@ void main() {
       await t.pump();
       expect(file('transport.cdat'), d.text);
       expect(state.unsaved, isEmpty);
-      await t.pump(const Duration(seconds: 1));
+      await finish(t);
     },
     skip: home == null,
     variant: TargetPlatformVariant.only(TargetPlatform.macOS),
@@ -278,7 +290,7 @@ void main() {
       await until(t, () => !state.running);
       expect(state.status, RunStatus.cancelled);
       expect(find.textContaining('Abgebrochen'), findsOneWidget);
-      await t.pump(const Duration(seconds: 1));
+      await finish(t);
     },
     skip: home == null,
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
@@ -387,7 +399,7 @@ void main() {
     await t.pump();
     expect(state.recentFiles, isEmpty);
     expect(state.recent, [dir.path]);
-    await t.pump(const Duration(seconds: 1));
+    await finish(t);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('changes by another program', (t) async {
@@ -407,7 +419,7 @@ void main() {
       ..setLastModifiedSync(later.add(const Duration(seconds: 5)));
     expect(await t.runAsync(state.refresh), ['transport.cdat']);
     expect(state.current!.text, startsWith('# mine\n'));
-    await t.pump(const Duration(seconds: 1));
+    await finish(t);
   });
 
   testWidgets(
@@ -592,7 +604,7 @@ void main() {
       await t.tap(side('transport.xlsx'));
       await until(t, () => state.currentBook != null);
       await shot(t, '15-book');
-      await t.pump(const Duration(seconds: 1));
+      await finish(t);
     },
     skip: home == null,
     variant: TargetPlatformVariant.only(TargetPlatform.macOS),
@@ -660,7 +672,7 @@ void main() {
     await t.pumpAndSettle();
     expect(d.text, text);
     expect(book.sheet, 'Transport');
-    await t.pump(const Duration(seconds: 1));
+    await finish(t);
   });
 
   testWidgets('no solution, no objective, Excel data', (t) async {
@@ -668,7 +680,7 @@ void main() {
     Future<RunStatus> solve(String name, String text) async {
       await t.runAsync(() => state.createFile(name, text));
       await t.runAsync(state.solve);
-      await t.pump(const Duration(seconds: 1));
+      await finish(t);
       return state.status;
     }
 
@@ -769,7 +781,7 @@ void main() {
         1,
       );
       expect(state.current!.dirty, isFalse);
-      await t.pump(const Duration(seconds: 1));
+      await finish(t);
     }, variant: TargetPlatformVariant.only(platform));
   }
 
@@ -784,6 +796,6 @@ void main() {
     await t.runAsync(() => s.openProject(dir.path));
     await t.runAsync(s.solve);
     expect((s.status, s.failure), (RunStatus.failed, 'cmplNotFound'));
-    await t.pump(const Duration(seconds: 1));
+    await finish(t);
   });
 }
