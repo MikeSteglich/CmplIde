@@ -33,7 +33,11 @@ XD_API char* xd_solution(const char* xdat, const char* cells, const char* csol);
 // Writes cells into an .xlsx file and leaves everything else in it untouched.
 // cells: "<sheet>\t<row>\t<col>\t<type>\t<value>" (empty sheet = first sheet); types:
 //   n number, s text, b 1|0, e empty   - for cells without formula, an error otherwise
-//   r numeric result of a formula      - keeps the formula and updates its stored value
+//   r numeric, t text result of a formula - keeps the formula and updates its stored value
+//   f formula as stored in the file (English, without =) - only for cells without formula
+//   d deletes the formula of the cell, so that n, s, b, f or e can follow
+//   x formula of a cell; only used if a "d" splits the shared formula this cell belongs to.
+//     These records come first.
 // -> "OK\n"; *result (free with xd_free) and *resultSize hold the new file
 XD_API char* xd_write(const unsigned char* file, int size, const char* cells, char** result, int* resultSize);
 

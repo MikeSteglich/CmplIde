@@ -29,7 +29,7 @@ void main() {
 
   test('errors name the line or the cell', () {
     final p = example();
-    expect(() => p.workbook.edit((s, 10, 6), '1'), throwsA(isA<XlsDataException>()));
+    expect(() => p.workbook.set({(s, 10, 6): ('n', '1')}), throwsA(isA<XlsDataException>()));
     p.workbook.edit((s, 5, 1), 'S1');
     expect(p.cmplData, throwsA(isA<XlsDataException>().having((e) => e.line, 'line', 6)));
     p.workbook.edit((s, 5, 1), '');

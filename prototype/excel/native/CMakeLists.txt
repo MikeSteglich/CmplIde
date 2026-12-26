@@ -30,4 +30,4 @@ else()
   add_library(xlsdata SHARED xlsdata.cpp xlswrite.cpp)
   set_target_properties(xlsdata PROPERTIES CXX_VISIBILITY_PRESET hidden)
 endif()
-target_link_libraries(xlsdata PRIVATE OpenXLSX::OpenXLSX)
+target_link_libraries(xlsdata PRIVATE OpenXLSX::OpenXLSX pugixml-static) # pugixml comes with OpenXLSX
