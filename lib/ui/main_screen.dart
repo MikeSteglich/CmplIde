@@ -684,7 +684,17 @@ class MainScreenState extends State<MainScreen> {
                       height: 36,
                       child: Text(s('project.openModel')),
                     ),
-                    if (state.recent.length > 1) const PopupMenuDivider(),
+                    if (state.recent.any((r) => r != state.directory)) ...[
+                      const PopupMenuDivider(),
+                      PopupMenuItem(
+                        enabled: false,
+                        height: 30,
+                        child: Text(
+                          s('recent.projects').toUpperCase(),
+                          style: Ui.sectionLabel,
+                        ),
+                      ),
+                    ],
                     for (final r in state.recent.where(
                       (r) => r != state.directory,
                     ))

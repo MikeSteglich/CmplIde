@@ -337,6 +337,14 @@ void main() {
     expect(state.recentFiles.first.name, 'small.cmpl');
     expect(state.recent, [other.path, dir.path]);
 
+    // the list below the project name has a heading
+    await t.tap(find.byIcon(Icons.folder_outlined));
+    await t.pumpAndSettle();
+    expect(find.text('ZULETZT GEÖFFNETE PROJEKTE'), findsOneWidget);
+    await shot(t, 'recent-projects');
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+
     // from the menu into the other project
     await t.tap(find.text('Ablage'));
     await t.pumpAndSettle();
