@@ -57,7 +57,21 @@ void main() {
       f.copySync('${dir.path}/${f.uri.pathSegments.last}');
     }
   });
-  tearDown(() => dir.deleteSync(recursive: true));
+  tearDown(() async {
+    // on Windows a virus scanner may hold a new file for a moment, a file the app left open stays locked
+    for (var i = 0; ; i++) {
+      try {
+        return dir.deleteSync(recursive: true);
+      } on FileSystemException catch (e) {
+        if (!Platform.isWindows || i == 20) {
+          fail(
+            '$e, left: ${dir.listSync(recursive: true).map((f) => f.path).join(', ')}',
+          );
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+      }
+    }
+  });
 
   /// time passes for the files and cmpl until [done]
   Future<void> until(
