@@ -122,7 +122,9 @@ void main() {
     await t.pump();
   }
 
-  String file(String name) => File('${dir.path}/$name').readAsStringSync();
+  // git gives the test data Windows line endings on Windows, the app keeps them
+  String file(String name) =>
+      File('${dir.path}/$name').readAsStringSync().replaceAll('\r\n', '\n');
 
   testWidgets(
     'from the model over an error to the solution and back to the data',
@@ -584,9 +586,10 @@ void main() {
 
   testWidgets('sheet of the XlsData file', (t) async {
     File('test/data/excel/sheets.xlsx').copySync('${dir.path}/sheets.xlsx');
-    final text = File(
-      'test/data/excel/transport.xdat',
-    ).readAsStringSync().replaceFirst('transport.xlsx', 'sheets.xlsx');
+    final text = File('test/data/excel/transport.xdat')
+        .readAsStringSync()
+        .replaceAll('\r\n', '\n')
+        .replaceFirst('transport.xlsx', 'sheets.xlsx');
     File('${dir.path}/sheets.xdat').writeAsStringSync(text);
     File('${dir.path}/sheets.cmpl').writeAsStringSync(
       File(
