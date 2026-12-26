@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -34,10 +35,17 @@ Future<List<String>> _processes(
   String text, [
   List<String> before = const [],
 ]) async {
-  final r = await Process.run('ps', ['-A', '-o', 'pid=,command=']);
+  final r = Platform.isWindows
+      ? await Process.run('powershell', [
+          '-NoProfile',
+          '-Command',
+          r'Get-CimInstance Win32_Process | % { "$($_.ProcessId) $($_.ExecutablePath)" }',
+        ])
+      : await Process.run('ps', ['-A', '-o', 'pid=,command=']);
+  String plain(String s) => s.replaceAll(RegExp(r'[/\\]+'), '/');
   return [
-    for (final l in (r.stdout as String).split('\n'))
-      if (l.contains(text) && !before.contains(l.trim())) l.trim(),
+    for (final l in LineSplitter.split(r.stdout as String).map(plain))
+      if (l.contains(plain(text)) && !before.contains(l.trim())) l.trim(),
   ];
 }
 

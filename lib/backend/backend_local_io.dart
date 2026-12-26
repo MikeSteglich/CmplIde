@@ -27,8 +27,9 @@ String? findCmplHome() {
   return null;
 }
 
+/// normalized, because cmpl takes the folder of its path up to the last / if there is one, also on Windows
 String _binary(String home) =>
-    p.join(home, 'bin', Platform.isWindows ? 'cmpl.exe' : 'cmpl');
+    p.normalize(p.join(home, 'bin', Platform.isWindows ? 'cmpl.exe' : 'cmpl'));
 
 class LocalBackend implements Backend {
   final String? home;
@@ -70,7 +71,7 @@ class LocalBackend implements Backend {
           ],
         ],
         workingDirectory: r.directory,
-        environment: {'CMPLHOME': '$home${p.separator}'},
+        environment: {'CMPLHOME': '${p.normalize(home)}${p.separator}'},
       );
       return _LocalRun(process, r, temp, aliases);
     } on ProcessException catch (e) {

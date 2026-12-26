@@ -46,7 +46,7 @@ Map<String, Object> _byCmpl(String path, CmplData d) {
     final r = Process.runSync('${Platform.environment['CMPLHOME']}/bin/cmpl', [
       'm.cmpl',
     ], workingDirectory: dir.path);
-    final out = '${r.stdout}${r.stderr}';
+    final out = '${r.stdout}${r.stderr}'.replaceAll('\r\n', '\n');
     if (out.contains('error (module')) {
       fail('$path: ${out.split('\n').firstWhere((l) => l.contains('error'))}');
     }
