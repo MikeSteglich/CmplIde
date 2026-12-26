@@ -51,8 +51,11 @@ class Sidebar extends StatelessWidget {
               children: [
                 for (final m in state.models) ...[
                   _file(m.name, 0),
-                  for (final f in m.files)
+                  for (final f in m.files) ...[
                     _file(f, 1, missing: state.missing.contains(f)),
+                    if (state.bookOf[f] case final b?)
+                      _file(b, 2, missing: state.missing.contains(b)),
+                  ],
                 ],
                 if (state.otherFiles.isNotEmpty)
                   Padding(
@@ -72,7 +75,7 @@ class Sidebar extends StatelessWidget {
   }
 
   Widget _file(String name, int level, {bool missing = false}) {
-    final selected = state.current?.name == name;
+    final selected = state.currentFile?.name == name;
     final row = InkWell(
       onTap: () => onOpen(name),
       child: Container(
@@ -84,7 +87,8 @@ class Sidebar extends StatelessWidget {
               switch (kindOfFile(name)) {
                 FileKind.model => Icons.functions,
                 FileKind.data => Icons.table_rows_outlined,
-                FileKind.xls => Icons.grid_on,
+                FileKind.xls => Icons.link,
+                FileKind.excel => Icons.grid_on,
                 _ => Icons.description_outlined,
               },
               size: 16,

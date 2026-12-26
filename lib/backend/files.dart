@@ -2,6 +2,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'files_stub.dart' if (dart.library.io) 'files_io.dart' as impl;
 
@@ -60,6 +61,7 @@ abstract class ProjectFiles {
 
   Future<bool> exists(String dir, String name);
   Future<FileText> read(String dir, String name);
+  Future<Uint8List> readBytes(String dir, String name);
 
   /// writes the whole file or leaves the old one
   Future<void> write(String dir, String name, List<int> bytes);

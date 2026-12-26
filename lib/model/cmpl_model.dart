@@ -3,13 +3,15 @@ library;
 
 import 'cmpl_data.dart';
 
-enum FileKind { model, data, xls, other }
+enum FileKind { model, data, xls, excel, other }
 
 FileKind kindOfFile(String name) {
   final n = name.toLowerCase();
   if (n.endsWith('.cmpl')) return FileKind.model;
   if (n.endsWith('.cdat')) return FileKind.data;
   if (n.endsWith('.xdat')) return FileKind.xls;
+  // ~$ is the mark of Excel for an open file
+  if (n.endsWith('.xlsx') && !n.startsWith(r'~$')) return FileKind.excel;
   return FileKind.other;
 }
 
@@ -40,6 +42,30 @@ List<String> filesOfModel(String modelName, String text) {
     if (!result.contains(name)) result.add(name);
   }
   return result;
+}
+
+/// Name of the Excel file in the text of an XlsData file, null if there is none.
+String? workbookOf(String xdat) => RegExp(
+  r'^[ \t]*%file\s*<\s*([^>\n]*?)\s*>',
+  multiLine: true,
+).firstMatch(xdat)?[1];
+
+/// The model with %data in place of %xlsdata: cmpl gets the values as CmplData under the name of the XlsData file.
+String xlsDataAsData(String modelName, String text) {
+  final o = StringBuffer();
+  var end = 0;
+  for (final m in _header.allMatches(withoutComments(text))) {
+    if (m[1] != 'xlsdata') continue;
+    final name = m[2]!.isEmpty
+        ? '"${modelName.replaceFirst(RegExp(r'\.cmpl$', caseSensitive: false), '')}.xdat"'
+        : text.substring(m.end - m[2]!.length, m.end);
+    o
+      ..write(text.substring(end, m.start))
+      ..write('%data $name');
+    end = m.end;
+  }
+  o.write(text.substring(end));
+  return o.toString();
 }
 
 /// Name with its origin, for the suggestions while typing.
@@ -104,8 +130,21 @@ final _defined = RegExp(
 );
 
 /// names defined in the model and in its data files [data]: file name and content
-List<CmplName> namesOfModel(String text, Map<String, CmplData> data) {
+List<CmplName> namesOfModel(
+  String text,
+  Map<String, CmplData> data, [
+  Map<String, String> xls = const {},
+]) {
   final result = <String, CmplName>{};
+  xls.forEach((file, xdat) {
+    for (final m in RegExp(
+      r'^[ \t]*%([A-Za-z_]\w*)\s*(\[[^\]\n]*\])?(\s+set\b[^<\n]*)?\s*<',
+      multiLine: true,
+    ).allMatches(xdat.split(RegExp(r'^@output', multiLine: true)).first)) {
+      if (m[1] == 'file' || m[1] == 'sheet') continue;
+      result[m[1]!] = CmplName(m[1]!, m[3] == null ? 'parameter' : 'set', file);
+    }
+  });
   data.forEach((file, d) {
     for (final e in d.elements) {
       result[e.name] = CmplName(

@@ -9,15 +9,89 @@ import 'package:re_editor/re_editor.dart';
 import 'backend/files.dart';
 import 'model/cmpl_data.dart';
 import 'model/cmpl_model.dart';
+import 'xls/workbook.dart';
 
-class Document extends ChangeNotifier {
+/// File of the project shown in the window.
+abstract class OpenFile extends ChangeNotifier {
+  String get name;
+  bool get dirty;
+  DateTime? modified;
+}
+
+/// An open Excel file.
+class WorkbookFile extends OpenFile {
+  @override
+  final String name;
+  Workbook _workbook;
+  WorkbookFile(this.name, this._workbook, DateTime? time) {
+    modified = time;
+  }
+
+  Workbook get workbook => _workbook;
+
+  @override
+  bool get dirty => _workbook.modified;
+
+  /// sheet and selection in the window, kept when another file is shown
+  String? sheet;
+  CellKey? cell, end;
+
+  /// changes with every selection in the sheet
+  final selection = ValueNotifier(0);
+
+  /// grows when the selection has to be scrolled into view
+  int reveal = 0;
+
+  void select(CellKey from, [CellKey? to]) {
+    sheet = from.$1;
+    cell = from;
+    end = to ?? from;
+    reveal++;
+    selection.value++;
+    notifyListeners();
+  }
+
+  void undo() => _step((w) => w.undo());
+  void redo() => _step((w) => w.redo());
+  void _step(CellKey? Function(Workbook) f) {
+    final k = f(_workbook);
+    k == null ? notifyListeners() : select(k);
+  }
+
+  /// runs a change and shows the result
+  T change<T>(T Function(Workbook w) f) {
+    try {
+      return f(_workbook);
+    } finally {
+      notifyListeners();
+    }
+  }
+
+  void saved(Uint8List data, DateTime? time) {
+    _workbook.saved(data);
+    modified = time;
+    notifyListeners();
+  }
+
+  void reload(Workbook w, DateTime? time) {
+    _workbook = w;
+    modified = time;
+    if (!w.sheets.contains(sheet)) {
+      sheet = null;
+      cell = end = null;
+    }
+    notifyListeners();
+  }
+}
+
+class Document extends OpenFile {
+  @override
   final String name;
   final FileKind kind;
   final CodeLineEditingController editor;
   final CodeScrollController scroll = CodeScrollController();
   late final CodeFindController find = CodeFindController(editor);
   FileText _file;
-  DateTime? modified;
   late CodeLines _savedLines;
   CodeLines? _parsedLines;
   CmplData? _data;
@@ -28,13 +102,14 @@ class Document extends ChangeNotifier {
   /// element shown in the table view
   String? element;
 
-  Document(this.name, this._file, this.modified)
+  Document(this.name, this._file, DateTime? time)
     : kind = kindOfFile(name),
-      table = kindOfFile(name) == FileKind.data,
+      table = const {FileKind.data, FileKind.xls}.contains(kindOfFile(name)),
       editor = CodeLineEditingController.fromText(
         _file.text,
         const CodeLineOptions(indentSize: 4),
       ) {
+    modified = time;
     _savedLines = editor.codeLines;
     _lines = _savedLines;
     editor.addListener(_changed);
@@ -52,6 +127,7 @@ class Document extends ChangeNotifier {
   String get text => editor.text;
 
   bool? _dirty;
+  @override
   bool get dirty => _dirty ??=
       !identical(_savedLines, editor.codeLines) && editor.text != _file.text;
 

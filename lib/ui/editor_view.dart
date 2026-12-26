@@ -245,7 +245,7 @@ class _Prompts implements CodeAutocompletePromptsBuilder {
           f: d.data
         else if (state.dataOf(f) case final CmplData c)
           f: c,
-    });
+    }, state.xlsTexts(document.name));
     final lower = input.toLowerCase();
     bool fits(String n) => n != input && n.toLowerCase().startsWith(lower);
     final prompts = <CodePrompt>[

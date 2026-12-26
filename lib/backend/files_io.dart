@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
@@ -21,6 +22,10 @@ class LocalFiles implements ProjectFiles {
   @override
   Future<FileText> read(String dir, String name) async =>
       FileText.decode(await _file(dir, name).readAsBytes());
+
+  @override
+  Future<Uint8List> readBytes(String dir, String name) =>
+      _file(dir, name).readAsBytes();
 
   @override
   Future<void> write(String dir, String name, List<int> bytes) async {

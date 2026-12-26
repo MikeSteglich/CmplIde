@@ -17,14 +17,17 @@ import '../backend/system.dart';
 import '../document.dart';
 import '../i18n/strings.dart';
 import '../model/cmpl_model.dart';
+import '../xls/xlsdata.dart';
 import 'about.dart';
 import 'data_view.dart';
 import 'dialogs.dart';
 import 'editor_view.dart';
 import 'print.dart';
 import 'results_panel.dart';
+import 'sheet_view.dart';
 import 'sidebar.dart';
 import 'theme.dart';
+import 'xls_view.dart';
 
 /// Entry of the menus, used for the menu bar of macOS and the one in the window alike.
 class Command {
@@ -78,6 +81,8 @@ class MainScreenState extends State<MainScreen> {
       await f();
     } on BackendException catch (e) {
       if (mounted) showNote(context, s(e.key, e.args));
+    } on XlsDataException catch (e) {
+      if (mounted) showNote(context, s(e.key, e.args));
     } catch (e) {
       if (mounted)
         await ask<void>(context, s('error'), '$e', [(s('ok'), null)]);
@@ -116,7 +121,7 @@ class MainScreenState extends State<MainScreen> {
       );
       if (save == null) return false;
       if (save) {
-        await _try(state.saveAll);
+        await _save(state.unsaved);
         if (state.unsaved.isNotEmpty) return false;
       }
     }
@@ -166,9 +171,45 @@ class MainScreenState extends State<MainScreen> {
         name,
         kindOfFile(name) == FileKind.model
             ? 'par:\n\nvar:\n\nobj:\n\ncon:\n'
-            : '',
+            : _template(name),
       ),
     );
+  }
+
+  String _template(String name) => kindOfFile(name) == FileKind.xls
+      ? '@source\n%file < ${state.excelFiles.firstOrNull ?? 'daten.xlsx'} >\n\n@input\n\n@output\n'
+      : '';
+
+  /// saves [list], after a question if Excel has one of the files open
+  Future<void> _save(List<OpenFile> list) => _try(() async {
+    final open = await state.openInExcel(
+      list.where((d) => d.dirty || d is! WorkbookFile).toList(),
+    );
+    if (open.isNotEmpty) {
+      if (!mounted) return;
+      final ok = await ask(context, open.join(', '), s('xls.open'), [
+        (s('cancel'), false),
+        (s('file.save'), true),
+      ]);
+      if (ok != true) return;
+    }
+    for (final d in list) {
+      await state.save(d);
+    }
+  });
+
+  void _saveCurrent() {
+    final d = state.currentFile, b = _book;
+    if (d != null) _save([d, if (b != null && b != d && b.dirty) b]);
+  }
+
+  /// Excel file in the window, alone or beside its XlsData file
+  WorkbookFile? get _book {
+    if (state.currentBook != null) return state.currentBook;
+    final d = state.current;
+    return d != null && d.kind == FileKind.xls && d.table
+        ? state.workbooks[state.bookOf[d.name]]
+        : null;
   }
 
   Future<void> _open(String name) => _try(() async {
@@ -176,15 +217,18 @@ class MainScreenState extends State<MainScreen> {
       await state.open(name);
       return;
     }
+    if (kindOfFile(name) == FileKind.excel) {
+      throw XlsDataException('xls.noFile', {'name': name});
+    }
     final create = await ask(context, name, s('file.createText'), [
       (s('cancel'), false),
       (s('create'), true),
     ]);
-    if (create == true) await state.createFile(name, '');
+    if (create == true) await state.createFile(name, _template(name));
   });
 
   Future<void> _goToLine() async {
-    final d = state.current;
+    final d = state.currentBook == null ? state.current : null;
     if (d == null) return;
     final v = await askValues(context, s, s('edit.goToLine'), [s('edit.line')]);
     final n = int.tryParse(v?.single ?? '');
@@ -204,7 +248,8 @@ class MainScreenState extends State<MainScreen> {
       SingleActivator(k, meta: _mac, control: !_mac, shift: shift);
 
   List<(String, List<List<Command>>)> _menus() {
-    final d = state.current;
+    final d = state.currentBook == null ? state.current : null;
+    final book = _book;
     final project = state.directory != null;
     final system = widget.system;
     void edit(void Function(Document) f) {
@@ -239,12 +284,12 @@ class MainScreenState extends State<MainScreen> {
           [
             Command(
               s('file.save'),
-              d == null ? null : () => _try(() => state.save(d)),
+              state.currentFile == null ? null : _saveCurrent,
               _key(LogicalKeyboardKey.keyS),
             ),
             Command(
               s('file.saveAll'),
-              state.unsaved.isEmpty ? null : () => _try(state.saveAll),
+              state.unsaved.isEmpty ? null : () => _save(state.unsaved),
               _key(LogicalKeyboardKey.keyS, shift: true),
             ),
             Command(
@@ -261,8 +306,8 @@ class MainScreenState extends State<MainScreen> {
         s('menu.edit'),
         [
           [
-            Command(s('edit.undo'), d == null ? null : d.editor.undo),
-            Command(s('edit.redo'), d == null ? null : d.editor.redo),
+            Command(s('edit.undo'), book?.undo ?? d?.editor.undo),
+            Command(s('edit.redo'), book?.redo ?? d?.editor.redo),
           ],
           [
             Command(
@@ -589,7 +634,7 @@ class MainScreenState extends State<MainScreen> {
               IconButton(
                 onPressed: state.unsaved.isEmpty
                     ? null
-                    : () => _try(state.saveAll),
+                    : () => _save(state.unsaved),
                 tooltip: s('file.saveAll'),
                 icon: const Icon(Icons.save_outlined, size: 19),
               ),
@@ -631,6 +676,24 @@ class MainScreenState extends State<MainScreen> {
   );
 
   Widget _document() {
+    if (state.currentBook case final b?) {
+      return ColoredBox(
+        color: Ui.surface,
+        child: ListenableBuilder(
+          listenable: b,
+          builder: (context, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _title(b.name, b.dirty),
+              const Divider(),
+              Expanded(
+                child: SheetView(key: ObjectKey(b), file: b, strings: s),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     final d = state.current;
     if (d == null) {
       return Center(
@@ -647,57 +710,27 @@ class MainScreenState extends State<MainScreen> {
         builder: (context, _) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(
-              height: 40,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            d.name,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                        if (d.dirty)
-                          const Padding(
-                            padding: EdgeInsets.only(left: 7),
-                            child: Icon(
-                              Icons.circle,
-                              size: 7,
-                              color: Ui.accent,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (d.kind == FileKind.data)
-                    Segments(
+            _title(
+              d.name,
+              d.dirty,
+              d.kind == FileKind.data || d.kind == FileKind.xls
+                  ? Segments(
                       values: {
-                        'table': s('view.table'),
+                        'table': s(
+                          d.kind == FileKind.xls ? 'view.form' : 'view.table',
+                        ),
                         'text': s('view.text'),
                       },
                       value: d.table ? 'table' : 'text',
                       onChanged: (v) => d.setTable(v == 'table'),
-                    ),
-                ],
-              ),
+                    )
+                  : null,
             ),
             const Divider(),
-            if (d.kind == FileKind.xls)
-              Container(
-                color: Ui.accentLight,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 6,
-                ),
-                child: Text(s('xls.later')),
-              ),
             Expanded(
-              child: d.table
+              child: d.table && d.kind == FileKind.xls
+                  ? XlsView(key: ObjectKey(d), state: state, document: d)
+                  : d.table
                   ? CallbackShortcuts(
                       bindings: {
                         _key(LogicalKeyboardKey.keyZ): d.editor.undo,
@@ -717,6 +750,34 @@ class MainScreenState extends State<MainScreen> {
       ),
     );
   }
+
+  Widget _title(String name, bool dirty, [Widget? right]) => Container(
+    height: 40,
+    padding: const EdgeInsets.symmetric(horizontal: 14),
+    child: Row(
+      children: [
+        Expanded(
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  name,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+              if (dirty)
+                const Padding(
+                  padding: EdgeInsets.only(left: 7),
+                  child: Icon(Icons.circle, size: 7, color: Ui.accent),
+                ),
+            ],
+          ),
+        ),
+        ?right,
+      ],
+    ),
+  );
 
   Widget _welcome() => Center(
     child: SizedBox(

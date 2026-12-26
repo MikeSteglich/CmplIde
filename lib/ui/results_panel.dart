@@ -291,7 +291,7 @@ class SolutionView extends StatefulWidget {
 }
 
 class _SolutionViewState extends State<SolutionView> {
-  String _view = 'table'; // table, variables, constraints
+  String _view = 'table'; // overview, table, variables, constraints
   String _filter = '';
   bool _nonZero = false;
   String? _group;
@@ -328,8 +328,16 @@ class _SolutionViewState extends State<SolutionView> {
         RunStatus.done => s('solution.done'),
         _ => s('solution.missing'),
       };
-      return Center(
-        child: Text(text, textAlign: TextAlign.center, style: Ui.small),
+      final note = Text(text, textAlign: TextAlign.center, style: Ui.small);
+      if (all == null || state.status != RunStatus.noSolution) {
+        return Center(child: note);
+      }
+      return Column(
+        children: [
+          Padding(padding: const EdgeInsets.all(10), child: note),
+          const Divider(),
+          Expanded(child: _grid(_overview(null))),
+        ],
       );
     }
     final x =
@@ -355,6 +363,7 @@ class _SolutionViewState extends State<SolutionView> {
                     children: [
                       Segments(
                         values: {
+                          'overview': s('solution.overview'),
                           'table': s('solution.table'),
                           'variables':
                               '${s('solution.variables')} (${x.variables.length})',
@@ -384,7 +393,7 @@ class _SolutionViewState extends State<SolutionView> {
                           },
                           onChanged: state.showSolution,
                         ),
-                      if (_view != 'table') ...[
+                      if (_view == 'variables' || _view == 'constraints') ...[
                         SizedBox(
                           width: 170,
                           child: TextField(
@@ -457,15 +466,74 @@ class _SolutionViewState extends State<SolutionView> {
       _view,
       _filter,
       _nonZero,
-      (_group ?? '', widget.state.strings.language),
+      (_group ?? '', widget.state.strings.language, widget.state.duration),
     );
     if (_cacheKey == key) return _cache!;
     _cacheKey = key;
     return _cache = _build(x);
   }
 
+  /// objective function, size of the problem and solver; [x] is null without a solution
+  _Table _overview(Solution? x) {
+    final state = widget.state, s = state.strings, all = state.solutions!;
+    String types(List<SolutionLine>? lines, Map<String, String> names) {
+      final n = <String, int>{};
+      for (final l in lines ?? const <SolutionLine>[]) {
+        n.update(names[l.type] ?? l.type, (v) => v + 1, ifAbsent: () => 1);
+      }
+      return n.entries.map((e) => '${s.number(e.value)} ${e.key}').join(', ');
+    }
+
+    String count(int n, List<SolutionLine>? lines, Map<String, String> names) {
+      // the solution may be limited to some of them with %display
+      final t = lines?.length == n ? types(lines, names) : '';
+      return '${s.number(n)}${t.isEmpty ? '' : ' ($t)'}';
+    }
+
+    return _Table(
+      [s('stat.item'), s('stat.value')],
+      [
+        [s('stat.problem'), state.solvedModel ?? ''],
+        [s('stat.objective'), all.objectiveName],
+        [
+          s('stat.sense'),
+          switch (all.objectiveSense) {
+            'min' => s('stat.min'),
+            'max' => s('stat.max'),
+            final other => other,
+          },
+        ],
+        if (x != null) [s('stat.objectiveValue'), _number(x.value)],
+        [s('stat.status'), x?.status ?? s('status.noSolution')],
+        [
+          s('stat.variables'),
+          count(all.nrOfVariables, x?.variables, {
+            'C': s('stat.continuous'),
+            'I': s('stat.integer'),
+            'B': s('stat.binary'),
+          }),
+        ],
+        [
+          s('stat.constraints'),
+          count(all.nrOfConstraints, x?.constraints, const {
+            'L': '≤',
+            'G': '≥',
+            'E': '=',
+          }),
+        ],
+        [s('stat.solutions'), s.number(all.solutions.length)],
+        [s('stat.solver'), all.solver],
+        if (all.solverMessage.isNotEmpty)
+          [s('stat.solverMessage'), all.solverMessage],
+        [s('stat.time'), '${s.number(state.duration.inMilliseconds / 1000)} s'],
+      ],
+      2,
+    );
+  }
+
   _Table _build(Solution x) {
     final s = widget.state.strings;
+    if (_view == 'overview') return _overview(x);
     if (_view == 'table' && _groups.isNotEmpty) {
       final g = _current;
       if (g.matrix) {

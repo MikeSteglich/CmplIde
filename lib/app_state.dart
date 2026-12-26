@@ -14,6 +14,8 @@ import 'i18n/strings.dart';
 import 'model/cmpl_data.dart';
 import 'model/cmpl_model.dart';
 import 'model/cmpl_result.dart';
+import 'xls/workbook.dart';
+import 'xls/xlsdata.dart';
 
 const appName = 'Cmpl Studio';
 
@@ -103,6 +105,9 @@ class AppState extends ChangeNotifier {
   Future<void> setLanguage(String language) async {
     strings = await Strings.load(language);
     await prefs.setString('language', language);
+    for (final b in workbooks.values) {
+      b.workbook.german = language == 'de';
+    }
     notifyListeners();
   }
 
@@ -126,22 +131,32 @@ class AppState extends ChangeNotifier {
   List<String> otherFiles = const [];
   final Set<String> missing = {}; // files named in a model that do not exist
   final Map<String, Document> documents = {}; // open files
+  final Map<String, WorkbookFile> workbooks = {}; // open Excel files
+  final Map<String, String> bookOf = {}; // XlsData file -> its Excel file
   Document? current;
+  WorkbookFile? currentBook; // an Excel file shown without its XlsData file
   String? model; // model to be solved
 
   String get projectName => directory == null ? '' : p.basename(directory!);
-  List<Document> get unsaved => documents.values.where((d) => d.dirty).toList();
-  bool isDirty(String name) => documents[name]?.dirty ?? false;
+  OpenFile? get currentFile => currentBook ?? current;
+  List<OpenFile> get unsaved =>
+      [...documents.values, ...workbooks.values].where((d) => d.dirty).toList();
+  bool isDirty(String name) =>
+      documents[name]?.dirty ?? workbooks[name]?.dirty ?? false;
 
   /// Opens the folder, or the folder of the file [path].
   Future<void> openProject(String dir, {String? file}) async {
     await cancel();
     final names = await files.list(dir); // fails before anything is closed
-    for (final d in documents.values) {
+    for (final d in [...documents.values, ...workbooks.values]) {
       d.dispose();
     }
     documents.clear();
+    workbooks.clear();
+    _opening.clear();
+    bookOf.clear();
     current = null;
+    currentBook = null;
     model = null;
     directory = dir;
     _closedData.clear();
@@ -177,15 +192,100 @@ class AppState extends ChangeNotifier {
         d.reload(file, time);
       }
     }
+    for (final b in workbooks.values.toList()) {
+      final time = await files.modified(dir, b.name);
+      if (time == null || time == b.modified) continue;
+      if (b.dirty) {
+        b.modified = time;
+        conflicts.add(b.name);
+      } else {
+        await reload(b.name);
+      }
+    }
     if (dir != directory) return const [];
     await _rebuild(await files.list(dir));
     return conflicts;
   }
 
-  Future<void> reload(String name) async => documents[name]?.reload(
-    await files.read(directory!, name),
-    await files.modified(directory!, name),
-  );
+  Future<void> reload(String name) async {
+    final dir = directory!;
+    if (workbooks[name] case final b?) {
+      final time = await files.modified(dir, name);
+      b.reload(await _readBook(dir, name), time);
+    } else {
+      documents[name]?.reload(
+        await files.read(dir, name),
+        await files.modified(dir, name),
+      );
+    }
+  }
+
+  //*********** Excel files ************
+
+  XlsDataLib? _lib;
+  Future<XlsDataLib> get lib async => _lib ??= await XlsDataLib.load();
+
+  Future<Workbook> _readBook(String dir, String name) async {
+    if (!await files.exists(dir, name)) {
+      throw XlsDataException('xls.noFile', {'name': name});
+    }
+    final bytes = await files.readBytes(dir, name);
+    try {
+      return Workbook(bytes)..german = strings.language == 'de';
+    } catch (e) {
+      throw XlsDataException('xls.unreadable', {'name': name});
+    }
+  }
+
+  final Map<String, Future<WorkbookFile>> _opening = {};
+
+  Future<WorkbookFile> openBook(String name) =>
+      _opening[name] ??= _openBook(name)
+        ..then<void>(
+          (_) {},
+          onError: (_) {
+            _opening.remove(name); // no result: it is the failed future
+          },
+        );
+
+  Future<WorkbookFile> _openBook(String name) async {
+    final dir = directory!;
+    final time = await files.modified(dir, name);
+    final b = WorkbookFile(name, await _readBook(dir, name), time);
+    if (dir != directory) return b;
+    b.addListener(notifyListeners);
+    workbooks[name] = b;
+    notifyListeners();
+    return b;
+  }
+
+  final Map<String, (String, XlsDataPlan)> _plans = {};
+
+  /// content of the XlsData file [name] with the text [xdat]
+  XlsDataPlan plan(XlsDataLib lib, String name, String xdat) {
+    final p = _plans[name];
+    if (p != null && p.$1 == xdat) return p.$2;
+    final now = XlsDataPlan.read(lib, xdat);
+    _plans[name] = (xdat, now);
+    return now;
+  }
+
+  /// Name of the Excel file as in the folder: capital letters matter on Linux, but not where most files come from.
+  String _bookName(String name, List<String> names) => names.contains(name)
+      ? name
+      : names.where((n) => n.toLowerCase() == name.toLowerCase()).firstOrNull ??
+            name;
+
+  final Map<String, String> _xlsTexts = {}; // of files that are not open
+
+  /// texts of the XlsData files of [model]
+  Map<String, String> xlsTexts(String model) => {
+    for (final f in filesOf(model))
+      if (kindOfFile(f) == FileKind.xls) f: ?documents[f]?.text ?? _xlsTexts[f],
+  };
+
+  /// Excel files of the folder
+  List<String> excelFiles = const [];
 
   Future<void> _rebuild(List<String> names) async {
     final dir = directory!;
@@ -209,7 +309,31 @@ class AppState extends ChangeNotifier {
         if (!names.contains(f) && !await files.exists(dir, f)) gone.add(f);
       }
     }
+    final books = <String, String>{};
+    for (final f in {
+      ...used,
+      ...names,
+    }.where((f) => kindOfFile(f) == FileKind.xls && !gone.contains(f))) {
+      try {
+        final text = documents[f]?.text ?? (await files.read(dir, f)).text;
+        _xlsTexts[f] = text;
+        final w = workbookOf(text);
+        if (w == null || w.isEmpty) continue;
+        final book = _bookName(w, names);
+        books[f] = book;
+        used.add(book);
+        if (!names.contains(book) && !await files.exists(dir, book)) {
+          gone.add(book);
+        }
+      } catch (_) {
+        // not readable: shown without its Excel file
+      }
+    }
     if (dir != directory) return;
+    excelFiles = names.where((n) => kindOfFile(n) == FileKind.excel).toList();
+    bookOf
+      ..clear()
+      ..addAll(books);
     models = found;
     missing
       ..clear()
@@ -217,7 +341,11 @@ class AppState extends ChangeNotifier {
     otherFiles = [
       for (final n in names)
         if (!used.contains(n) &&
-            (kindOfFile(n) == FileKind.data || kindOfFile(n) == FileKind.xls))
+            const {
+              FileKind.data,
+              FileKind.xls,
+              FileKind.excel,
+            }.contains(kindOfFile(n)))
           n,
     ];
     if (model != null && !names.contains(model)) model = null;
@@ -253,7 +381,20 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<Document> open(String name) async {
+  Future<void> open(String name) async {
+    if (kindOfFile(name) != FileKind.excel) {
+      await _openText(name);
+      return;
+    }
+    final dir = directory!;
+    final b = await openBook(name);
+    if (dir != directory) return;
+    currentBook = b;
+    await prefs.setString('file:$dir', name);
+    notifyListeners();
+  }
+
+  Future<Document> _openText(String name) async {
     final dir = directory!;
     var d = documents[name];
     if (d == null) {
@@ -268,6 +409,7 @@ class AppState extends ChangeNotifier {
       }
     }
     current = d;
+    currentBook = null;
     await prefs.setString('file:$dir', name);
     if (d.kind == FileKind.model) {
       model = name;
@@ -286,7 +428,7 @@ class AppState extends ChangeNotifier {
     _timer?.cancel();
     _timer = Timer(const Duration(milliseconds: 600), () async {
       final dir = directory;
-      if (dir == null || kindOfFile(name) != FileKind.model) return;
+      if (dir == null || kindOfFile(name) == FileKind.data) return;
       try {
         await _rebuild(await files.list(dir));
       } catch (_) {
@@ -296,7 +438,26 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> save(Document d) async {
+  /// Files with changes that Excel has open at the moment, as far as it can be seen.
+  Future<List<String>> openInExcel(List<OpenFile> list) async => [
+    for (final d in list)
+      if (d is WorkbookFile &&
+          await files.exists(
+            directory!,
+            p.join(p.dirname(d.name), '~\$${p.basename(d.name)}'),
+          ))
+        d.name,
+  ];
+
+  Future<void> save(OpenFile d) async {
+    if (d is WorkbookFile) {
+      if (!d.dirty) return;
+      final data = d.workbook.save(await lib);
+      await files.write(directory!, d.name, data);
+      d.saved(data, await files.modified(directory!, d.name));
+      return;
+    }
+    if (d is! Document) return;
     final text = d.text;
     await files.write(directory!, d.name, d.bytesFor(text));
     d.saved(text, await files.modified(directory!, d.name));
@@ -343,6 +504,7 @@ class AppState extends ChangeNotifier {
     messages = const [];
     failure = null;
     solvedModel = null;
+    _solvedInputs = {};
     output.clear();
   }
 
@@ -361,29 +523,26 @@ class AppState extends ChangeNotifier {
     if (running || name == null || dir == null) return;
     _clearResults();
     solvedModel = name;
-    if (filesOf(name).any((f) => kindOfFile(f) == FileKind.xls)) {
-      status = RunStatus.failed;
-      failure = 'run.xls';
-      tab = ResultTab.messages;
-      notifyListeners();
-      return;
-    }
     status = RunStatus.running;
     tab = ResultTab.output;
     notifyListeners();
     final watch = Stopwatch()..start();
     try {
-      final text = documents[name]?.text ?? (await files.read(dir, name)).text;
+      var text = documents[name]?.text ?? (await files.read(dir, name)).text;
       _solvedTexts = {for (final d in documents.values) d.name: d.text};
       _cancelRequested = false;
+      final xls = await _xlsData(dir, name);
+      _solvedInputs = {for (final x in xls) x.file: x.inputs};
+      if (xls.isNotEmpty) text = xlsDataAsData(name, text);
       final run = await backend.solve(
         SolveRequest(
           directory: dir,
           modelName: name,
           modelText: text,
           unsaved: {
-            for (final d in unsaved)
-              if (d.name != name) d.name: d.text,
+            for (final d in documents.values)
+              if (d.dirty && d.name != name) d.name: d.text,
+            for (final x in xls) x.file: x.data,
           },
           solver: solver,
           checkOnly: checkOnly,
@@ -393,7 +552,10 @@ class AppState extends ChangeNotifier {
       if (_cancelRequested) unawaited(run.cancel());
       run.output.listen(output.add);
       final r = await run.result;
-      messages = r.messages?.messages ?? const [];
+      messages = [
+        for (final m in r.messages?.messages ?? const <CmplMessage>[])
+          _placeInXls(m, xls),
+      ];
       solutions = r.solutions;
       if (r.cancelled) {
         status = RunStatus.cancelled;
@@ -415,7 +577,11 @@ class AppState extends ChangeNotifier {
         status = solutions!.solutions.isEmpty
             ? RunStatus.noSolution
             : RunStatus.solved;
+        if (status == RunStatus.solved) _enterSolution(xls);
       }
+    } on _XlsFailure catch (e) {
+      status = RunStatus.failed;
+      messages = [e.message];
     } catch (e) {
       status = RunStatus.failed;
       failure = e is BackendException ? e.key : 'run.error';
@@ -424,7 +590,10 @@ class AppState extends ChangeNotifier {
     _run = null;
     duration = watch.elapsed;
     tab = switch (status) {
-      RunStatus.solved => ResultTab.solution,
+      RunStatus.solved =>
+        messages.any((m) => m.isError)
+            ? ResultTab.messages
+            : ResultTab.solution,
       RunStatus.failed ||
       RunStatus.noSolution ||
       RunStatus.checked => ResultTab.messages,
@@ -433,6 +602,75 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     final first = messages.where((m) => m.isError && m.line > 0).firstOrNull;
     if (first != null && dir == directory) await goTo(first);
+  }
+
+  //*********** XlsData in the computation ************
+
+  Map<String, String> _solvedInputs = {}; // XlsData file -> values used
+
+  CmplMessage _xlsMessage(String file, Object e) => switch (e) {
+    XlsDataException() => CmplMessage(
+      'error',
+      file,
+      e.line,
+      1,
+      strings(e.key, e.args),
+    ),
+    _ => CmplMessage('error', file, 0, 1, '$e'),
+  };
+
+  Future<List<_XlsRun>> _xlsData(String dir, String model) async {
+    final result = <_XlsRun>[];
+    for (final f in filesOf(model)) {
+      if (kindOfFile(f) != FileKind.xls) continue;
+      try {
+        if (!await files.exists(dir, f)) {
+          throw XlsDataException('xls.noFile', {'name': f});
+        }
+        final xdat = documents[f]?.text ?? (await files.read(dir, f)).text;
+        final l = await lib, pl = plan(l, f, xdat);
+        final names = await files.list(dir);
+        final book = await openBook(_bookName(pl.file, names));
+        final inputs = book.workbook.inputCells(pl);
+        final data = checked(l.call('xd_cmpldata', [xdat, inputs]));
+        result.add(_XlsRun(f, xdat, book, inputs, data));
+      } catch (e) {
+        throw _XlsFailure(_xlsMessage(f, e));
+      }
+    }
+    return result;
+  }
+
+  /// writes the solution into the open workbooks; the files are saved by the user
+  void _enterSolution(List<_XlsRun> xls) {
+    for (final x in xls) {
+      try {
+        final cells = checked(
+          _lib!.call('xd_solution', [x.xdat, x.inputs, solutions!.xml]),
+        );
+        x.book.change((w) => w.applySolution(cells));
+      } catch (e) {
+        messages = [...messages, _xlsMessage(x.file, e)];
+      }
+    }
+  }
+
+  /// cmpl reports lines of the CmplData made from the workbook: here is the line of the element in the XlsData file
+  CmplMessage _placeInXls(CmplMessage m, List<_XlsRun> xls) {
+    final x = xls.where((x) => x.file == m.file).firstOrNull;
+    if (x == null) return m;
+    final name = x.data
+        .split('\n')
+        .take(m.line)
+        .where((l) => l.startsWith('%'))
+        .lastOrNull;
+    final id = RegExp(r'^%\w+').firstMatch(name ?? '')?[0];
+    final line = id == null
+        ? -1
+        : x.xdat
+              .split('\n')
+              .indexWhere((l) => RegExp('^\\s*$id\\b').hasMatch(l));
+    return CmplMessage(m.type, m.file, line + 1, 1, m.description);
   }
 
   /// error cmpl only wrote to its output, without messages
@@ -461,16 +699,39 @@ class AppState extends ChangeNotifier {
     final name = solvedModel;
     if (name == null || running || status == RunStatus.none) return false;
     final used = {name, ...filesOf(name)};
+    if (_solvedInputs.entries.any((e) => _inputsNow(e.key) != e.value)) {
+      return true;
+    }
     return documents.values.any(
       (d) =>
           used.contains(d.name) && (_solvedTexts[d.name] ?? d.text) != d.text,
     );
   }
 
+  final Map<String, (String, int, String?)> _inputs = {};
+
+  /// values of the XlsData file [name] in its workbook, null if they cannot be read
+  String? _inputsNow(String name) {
+    final book = workbooks[bookOf[name]]?.workbook;
+    final xdat = documents[name]?.text ?? _xlsTexts[name];
+    if (book == null || xdat == null || _lib == null) return null;
+    final old = _inputs[name];
+    if (old != null && old.$1 == xdat && old.$2 == book.revision) return old.$3;
+    String? now;
+    try {
+      now = book.inputCells(plan(_lib!, name, xdat));
+    } catch (_) {
+      // the message comes with the next computation
+    }
+    _inputs[name] = (xdat, book.revision, now);
+    return now;
+  }
+
   /// opens the place of a message
   Future<void> goTo(CmplMessage m) async {
     try {
-      final d = await open(m.file);
+      final d = await _openText(m.file);
+      if (d.kind == FileKind.xls && m.line == 0) return;
       d.table = false;
       d.goToLater(m.line, m.column);
     } catch (_) {
@@ -488,6 +749,19 @@ class AppState extends ChangeNotifier {
     _timer?.cancel();
     super.dispose();
   }
+}
+
+/// An XlsData file in a computation.
+class _XlsRun {
+  final String file, xdat;
+  final WorkbookFile book;
+  final String inputs, data; // cells and CmplData
+  _XlsRun(this.file, this.xdat, this.book, this.inputs, this.data);
+}
+
+class _XlsFailure implements Exception {
+  final CmplMessage message;
+  _XlsFailure(this.message);
 }
 
 /// Output of cmpl and the solver, in portions for the display.

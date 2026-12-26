@@ -54,9 +54,14 @@ void main() {
           ...state.otherFiles,
         }.difference(state.missing);
         for (final n in names) {
-          final d = await t.runAsync(() => state.open(n));
+          await t.runAsync(() => state.open(n));
           await t.pump();
-          if (d!.kind == FileKind.data) {
+          if (state.currentBook != null) {
+            expect(t.takeException(), isNull, reason: n);
+            continue;
+          }
+          final d = state.current!;
+          if (d.kind == FileKind.data) {
             for (final e in d.data.elements) {
               d
                 ..element = e.name
@@ -84,7 +89,15 @@ void main() {
             state.showTab(tab);
             await t.pump(const Duration(milliseconds: 100));
           }
+          for (final f in m.files.where(state.bookOf.containsKey)) {
+            await t.runAsync(() => state.open(f));
+            await t.pump();
+          }
           expect(t.takeException(), isNull, reason: m.name);
+          for (final b in state.workbooks.values.where((b) => b.dirty)) {
+            await t.runAsync(() => state.save(b));
+            expect(b.dirty, isFalse);
+          }
           final first =
               state.failure ?? state.messages.firstOrNull?.description ?? '';
           debugPrint(

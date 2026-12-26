@@ -6,9 +6,11 @@ import 'package:cmpl_ide/backend/backend_local_io.dart';
 import 'package:cmpl_ide/backend/files_io.dart';
 import 'package:cmpl_ide/ui/grid.dart';
 import 'package:cmpl_ide/ui/main_screen.dart';
+import 'package:cmpl_ide/ui/sheet_view.dart';
 import 'package:cmpl_ide/ui/sidebar.dart';
 import 'package:cmpl_ide/ui/theme.dart';
 import 'package:cmpl_ide/ui/zoom.dart';
+import 'package:cmpl_ide/xls/workbook.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -156,9 +158,22 @@ void main() {
       expect(state.isOutdated(), isFalse);
       final before = state.solutions!.solutions.single.value;
       await shot(t, '3-solution');
-      await t.tap(find.textContaining('Nebenbedingungen'));
+      await t.tap(find.textContaining('Nebenbedingungen ('));
       await t.pump();
       await shot(t, '4-constraints');
+      await t.tap(find.text('Zielfunktion und Statistik'));
+      await t.pump();
+      for (final text in [
+        'costs',
+        'Minimieren',
+        '1.020',
+        '12 (12 stetig)',
+        '7 (3 ≤, 4 =)',
+        'HIGHS',
+      ]) {
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
+      await shot(t, '16-statistics');
 
       // the data as table: a value with a decimal comma
       await t.tap(
@@ -271,6 +286,194 @@ void main() {
     await t.pump(const Duration(seconds: 1));
   });
 
+  testWidgets(
+    'XlsData with its Excel file',
+    (t) async {
+      for (final f in Directory(
+        'test/data/excel',
+      ).listSync().whereType<File>()) {
+        f.copySync('${dir.path}/${f.uri.pathSegments.last}');
+      }
+      await start(t);
+      Finder side(String name) =>
+          find.descendant(of: find.byType(Sidebar), matching: find.text(name));
+      Finder sheet(String text) => find.descendant(
+        of: find.byType(SheetView),
+        matching: find.text(text),
+      );
+      final field = find.byKey(const ValueKey('formula'));
+      Future<void> key(
+        LogicalKeyboardKey k, {
+        bool command = false,
+        bool shift = false,
+      }) async {
+        if (command) await t.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+        if (shift) await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await t.sendKeyEvent(k);
+        if (shift) await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        if (command) await t.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+        await t.pump();
+        await t.pump();
+      }
+
+      await t.tap(side('transport-excel.cmpl'));
+      await until(t, () => state.model == 'transport-excel.cmpl');
+      await t.tap(side('transport.xdat'));
+      await until(t, () => state.workbooks.isNotEmpty);
+      final book = state.workbooks['transport.xlsx']!, w = book.workbook;
+      await shot(t, '12-excel');
+      await t.tap(find.text('c[S,D]'));
+      await t.pump();
+      await t.pump();
+      expect((book.cell, book.end), (('Transport', 4, 2), ('Transport', 6, 5)));
+      await shot(t, '13-range');
+
+      // solving writes into the workbook, not into the file
+      Future<void> solve() async {
+        await t.tap(find.text('Lösen'));
+        await until(t, () => state.running);
+        await until(t, () => !state.running);
+      }
+
+      await solve();
+      expect(
+        state.status,
+        RunStatus.solved,
+        reason:
+            '${state.messages.map((m) => m.description)} ${state.output.text}',
+      );
+      final value = state.solutions!.solutions.single.value;
+      expect(double.parse(w.raw(('Transport', 15, 2))), closeTo(value, 1e-6));
+      expect((book.dirty, state.isOutdated()), (true, false));
+      await shot(t, '14-solved');
+
+      // a changed value, typed over the cell
+      await t.tap(sheet('6').first);
+      await t.pump();
+      await t.pump();
+      final cell = book.cell!, old = w.raw(cell);
+      await t.enterText(field, '0,5');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pump();
+      await t.pump();
+      expect((w.raw(cell), book.cell!.$2), ('0.5', cell.$2 + 1));
+      expect(state.isOutdated(), isTrue);
+      await solve();
+      expect(state.solutions!.solutions.single.value, lessThanOrEqualTo(value));
+      await t.tap(sheet('0,5').first);
+      await t.pump();
+      await t.pump();
+      await key(LogicalKeyboardKey.keyZ, command: true);
+      await key(LogicalKeyboardKey.keyZ, command: true);
+      expect(w.raw(cell), old);
+
+      // a formula with a reference by mouse, copied with moved references
+      book.select(('Transport', 20, 2));
+      await t.pump();
+      await t.pump();
+      await t.tap(sheet('').first, warnIfMissed: false);
+      book.select(('Transport', 10, 7));
+      await t.pump();
+      await t.pump();
+      await t.tap(field);
+      await t.pump();
+      await t.enterText(field, '=SUMME(');
+      await t.pump();
+      final a = t.getCenter(sheet(w.text(('Transport', 4, 6))).last);
+      expect(w.formula(('Transport', 10, 7)), isNull);
+      await t.tapAt(a);
+      await t.pump();
+      final typed = t.widget<TextField>(field).controller!.text;
+      expect(typed, matches(r'^=SUMME\([A-Z]+\d+$'));
+      await t.enterText(field, '=SUMME(B4:C4)');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pump();
+      await t.pump();
+      expect(w.formula(('Transport', 10, 7)), 'SUM(B4:C4)');
+      String? clip;
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (c) async {
+          if (c.method == 'Clipboard.setData')
+            clip = (c.arguments as Map)['text'] as String;
+          return c.method == 'Clipboard.getData' ? {'text': clip} : null;
+        },
+      );
+      await key(LogicalKeyboardKey.arrowUp);
+      await key(LogicalKeyboardKey.keyC, command: true);
+      await key(LogicalKeyboardKey.arrowDown);
+      await key(LogicalKeyboardKey.keyV, command: true);
+      expect(w.formula(('Transport', 11, 7)), 'SUM(B5:C5)');
+      await key(LogicalKeyboardKey.delete);
+      expect(w.formula(('Transport', 11, 7)), isNull);
+      clip = 'x\t1,5\n=A4\t2\n';
+      book.select(('Transport', 20, 2));
+      await t.pump();
+      await t.pump();
+      await key(LogicalKeyboardKey.keyV, command: true);
+      expect(
+        [
+          for (final k in [(20, 2), (20, 3), (21, 2), (21, 3)])
+            w.raw(('Transport', k.$1, k.$2)),
+        ],
+        ['x', '1.5', 'S1', '2'],
+      );
+
+      // a wrong formula stays in the field
+      await t.enterText(field, '=SUMME(B4,C4)');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pump();
+      expect(find.textContaining('ist nicht lesbar'), findsOneWidget);
+      await key(LogicalKeyboardKey.escape);
+      expect(find.textContaining('ist nicht lesbar'), findsNothing);
+
+      // another range for a parameter and back
+      final d = state.current!, xdat = d.text;
+      await t.tap(find.text('a[S]'));
+      await t.pump();
+      await t.pump();
+      await key(LogicalKeyboardKey.arrowDown, shift: true);
+      await t.pump();
+      await t.tap(find.text('→ F4:F7'));
+      await t.pump();
+      expect(d.text, xdat.replaceFirst('F4:F6', 'F4:F7'));
+      await solve();
+      expect((state.status, state.messages.single.line), (RunStatus.failed, 9));
+      expect(d.table, isFalse, reason: 'the place is shown in the text');
+      await t.tap(find.text('Formular'));
+      await t.pump(const Duration(milliseconds: 200));
+      book.undo();
+      await t.pump();
+      expect(d.text, xdat);
+
+      // save, read again
+      File('${dir.path}/~\$transport.xlsx').writeAsStringSync('');
+      expect(await t.runAsync(() => state.openInExcel(state.unsaved)), [
+        'transport.xlsx',
+      ]);
+      await t.runAsync(state.saveAll);
+      expect(state.unsaved, isEmpty);
+      final again = Workbook(
+        File('${dir.path}/transport.xlsx').readAsBytesSync(),
+      );
+      for (var r = 1; r < 25; r++) {
+        for (var c = 1; c < 9; c++) {
+          expect(
+            again.raw(('Transport', r, c)),
+            w.raw(('Transport', r, c)),
+            reason: '$r $c',
+          );
+        }
+      }
+      await t.tap(side('transport.xlsx'));
+      await until(t, () => state.currentBook != null);
+      await shot(t, '15-book');
+      await t.pump(const Duration(seconds: 1));
+    },
+    skip: home == null,
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
   testWidgets('no solution, no objective, Excel data', (t) async {
     await start(t);
     Future<RunStatus> solve(String name, String text) async {
@@ -283,6 +486,9 @@ void main() {
     const infeasible =
         'var:\n x: integer[0..5];\nobj:\n x -> max;\ncon:\n x >= 7;\n';
     expect(await solve('a.cmpl', infeasible), RunStatus.noSolution);
+    state.showTab(ResultTab.solution);
+    await t.pump();
+    expect(find.text('Zielfunktion'), findsOneWidget);
     expect(
       await solve('b.cmpl', infeasible.replaceFirst('integer', 'real')),
       RunStatus.noSolution,
@@ -290,7 +496,7 @@ void main() {
     expect(await solve('c.cmpl', 'par:\n echo("Hallo");\n'), RunStatus.done);
     expect(state.output.text, contains('Hallo'));
     expect(await solve('d.cmpl', '%xlsdata\n'), RunStatus.failed);
-    expect(state.failure, 'run.xls');
+    expect(state.messages.single.description, 'Die Datei d.xdat fehlt.');
   }, skip: home == null);
 
   for (final platform in [TargetPlatform.windows, TargetPlatform.macOS]) {

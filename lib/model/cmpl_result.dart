@@ -119,6 +119,7 @@ class CmplSolutions {
   final String solver;
   final String solverMessage;
   final List<Solution> solutions;
+  final String xml; // the whole document
   const CmplSolutions(
     this.objectiveName,
     this.objectiveSense,
@@ -127,6 +128,7 @@ class CmplSolutions {
     this.solver,
     this.solverMessage,
     this.solutions,
+    this.xml,
   );
 
   factory CmplSolutions.parse(String xml) {
@@ -160,6 +162,7 @@ class CmplSolutions {
             ],
           ),
       ],
+      xml,
     );
   }
 }

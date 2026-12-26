@@ -9,13 +9,14 @@ Cmpl Studio is part of the CMPL distribution, which is built by `Cmpl2/dist/buil
 - **Projects:** a project is a folder. The files at the left are ordered by model, each with its data and included files (`%data`, `%include`).
 - **Editor** for CMPL models and CmplData with syntax highlighting, suggestions for names from the model and its data, find and replace.
 - **CmplData as table:** sets and parameters can be changed as table or as text. A change in the table touches only the places concerned, comments and layout stay. A new, removed or renamed element of a set is carried over to the parameters over this set. Ranges copied in Excel can be pasted.
+- **XlsData and Excel:** the sets, parameters and outputs of an XlsData file at the left, the Excel file at the right, with formulas in the language of the app. Solving uses the cells as they are in the window and enters the solution there; the Excel file is changed only by saving. Excel itself is not needed.
 - **Solving** (F5), **checking** (F7) and **cancelling** (F6). Unsaved changes are used without saving the files. Cancelling stops cmpl with all its child processes.
 - **Zooming** the whole window with Cmd/Ctrl and +, - or 0 (original size).
 - **Nonlinear models** with SCIP, if it is part of the CMPL runtime.
-- **Results:** solution as table, list of variables and constraints, messages with a jump to the line, live output of cmpl and the solver.
+- **Results:** objective and statistics, solution as table, list of variables and constraints, messages with a jump to the line, live output of cmpl and the solver.
 - German and English.
 
-XlsData (`.xdat`) can be edited as text only for now, models with `%xlsdata` cannot be solved yet.
+`.xlsm` files and creating new Excel files are not supported. The window shows values, fonts and fill colours of a workbook, but no borders, merged cells or charts; they stay in the file.
 
 ## Structure
 
@@ -23,12 +24,14 @@ XlsData (`.xdat`) can be edited as text only for now, models with `%xlsdata` can
 |---|---|
 | `lib/model` | reader for CmplData with changes to the text, files of a model, results of cmpl |
 | `lib/backend` | computing, files and other programs: interfaces, and their local implementation (`*_io.dart`) |
+| `lib/xls` | Excel files: excel_plus reads them and calculates formulas, the library in `native` writes them |
+| `native` | C++ library for XlsData (cell ranges, CmplData, cells of the solution) and for writing `.xlsx` files with OpenXLSX, built by `hook/build.dart` |
 | `lib/ui` | user interface |
 | `assets/i18n` | texts in German and English |
 
 ## Running CMPL
 
-Cmpl Studio starts the program `cmpl` directly, without Python: `cmpl <model> -data-stdin <model> -cmsg 1 -solution 1`. The model goes over stdin, messages and solution come as XML over stdout. Changed data files that are not saved yet are passed as temporary files with `-filealias`. Only HiGHS leaves a file in the project folder (`Highs.log`).
+Cmpl Studio starts the program `cmpl` directly, without Python: `cmpl <model> -data-stdin <model> -cmsg 1 -solution 1`. The model goes over stdin, messages and solution come as XML over stdout. Changed data files that are not saved yet are passed as temporary files with `-filealias`, and so are the values of an XlsData file, as CmplData: `%xlsdata` is replaced by `%data` in the text for cmpl. Only HiGHS leaves a file in the project folder (`Highs.log`).
 
 The runtime (a folder with `bin/cmpl`) is searched in this order, see `lib/backend/backend_local_io.dart`:
 
@@ -38,7 +41,7 @@ The runtime (a folder with `bin/cmpl`) is searched in this order, see `lib/backe
 
 ## Development
 
-Requirements: Flutter (Dart SDK ^3.12). Platform toolchains:
+Requirements: Flutter (Dart SDK ^3.12) and CMake; the first build fetches OpenXLSX at a fixed commit. Platform toolchains:
 - macOS: Xcode
 - Windows: Visual Studio with the C++ workload
 - Linux: GTK 3 development packages, clang, cmake, ninja
@@ -77,7 +80,7 @@ The Xcode build phase **Bundle CMPL Runtime** (Release only) calls the bundler `
 
 ## macOS permissions
 
-- **Excel:** CMPL reads Excel data (`%xlsdata`, CmplXlsData) via xlwings, which controls Microsoft Excel with Apple Events. For this the app has `NSAppleEventsUsageDescription` in `Info.plist` and the entitlement `com.apple.security.automation.apple-events`. On first use macOS asks whether Cmpl Studio may control Excel. The permission can be changed in System Settings → Privacy & Security → Automation and reset with `tccutil reset AppleEvents org.coliop.cmplIde`.
+- **Excel:** Cmpl Studio itself does not need Excel. Only `cmpl` started in a terminal still reads `%xlsdata` via xlwings, which controls Microsoft Excel with Apple Events.
 - **Sandbox:** the app is not sandboxed (`com.apple.security.app-sandbox` = false), because it starts cmpl and the solvers as external processes.
 
 ## Authors
