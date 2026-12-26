@@ -89,6 +89,10 @@ The Xcode build phase **Bundle CMPL Runtime** (Release only) calls the bundler `
 - **Excel:** neither Cmpl Studio nor `cmpl` (branch DevCmpl3) needs Excel for `%xlsdata`. An older `cmpl` started in a terminal reads it via xlwings, which controls Microsoft Excel with Apple Events.
 - **Sandbox:** the app is not sandboxed (`com.apple.security.app-sandbox` = false), because it starts cmpl and the solvers as external processes.
 
-## Authors
+## License
 
-Mike Steglich - Technical University of Applied Sciences Wildau, Germany
+© 2026 Mike Steglich, Technical University of Applied Sciences Wildau, Germany
+
+Cmpl Studio is free software under the [GNU Affero General Public License v3](LICENSE) or any later version (AGPL-3.0-or-later). Anyone who offers a modified version as a network service, for example as a web app, must make the source code of the changes available to its users.
+
+CMPL, whose XlsData library is part of the app, is licensed under the GPL v3. Flutter, the Dart packages from `pubspec.yaml` and OpenXLSX have their own licenses.
