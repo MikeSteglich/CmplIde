@@ -12,6 +12,8 @@ Cmpl Studio is part of the CMPL distribution, which is built by `Cmpl2/dist/buil
 - **XlsData and Excel:** the sets, parameters and outputs of an XlsData file at the left, the Excel file at the right, with formulas in the language of the app. Solving uses the cells as they are in the window and enters the solution there; the Excel file is changed only by saving. Excel itself is not needed.
 - **Solving** (F5), **checking** (F7) and **cancelling** (F6). Unsaved changes are used without saving the files. Cancelling stops cmpl with all its child processes.
 - **Zooming** the whole window with Cmd/Ctrl and +, - or 0 (original size).
+- **Light or dark**, as the system or fixed, and the files and projects opened last (menu File, start page).
+- **Settings** with the address of a CMPL server and an API key. They are only stored so far: models are solved on the own computer until there is the new server.
 - **Nonlinear models** with SCIP, if it is part of the CMPL runtime.
 - **Results:** objective and statistics, solution as table, list of variables and constraints, messages with a jump to the line, live output of cmpl and the solver.
 - German and English.
@@ -77,6 +79,10 @@ python3 dist/buildDist.py --ide-bundle "../CmplIde/build/macos/Build/Products/Re
 - **macOS:** the runtime is embedded into the app and the app is signed again. With `--sign` / `--notarize` this uses a Developer ID and notarizes, see `Cmpl2/dist/README.md`.
 
 The Xcode build phase **Bundle CMPL Runtime** (Release only) calls the bundler `$CMPL_BUNDLER` (default `../../pyCmplBin/bundleCmplIntoApp.sh`). If it does not exist, the phase only prints a warning. `buildDist.py` sets `CMPL_BUNDLER` to a path that does not exist and embeds the runtime itself.
+
+### Builds on GitHub
+
+`.github/workflows/desktop.yml` builds and tests the distribution for Windows, Linux and macOS (Apple silicon) with the branch DevCmpl3 of Cmpl2, without cmplServer. A push builds only the systems named in the commit message, e.g. `[build linux]` or `[build windows macos]`; by hand it is started under Actions. The results are attached to the run.
 
 ## macOS permissions
 
