@@ -84,6 +84,13 @@ void main() {
     final b = t.renderObject<RenderRepaintBoundary>(
       find.byKey(const ValueKey('window')),
     );
+    await t.runAsync(
+      () => precacheImage(
+        const AssetImage('assets/icon/cmpl_studio.png'),
+        t.element(find.byKey(const ValueKey('window'))),
+      ),
+    );
+    await t.pump(const Duration(milliseconds: 500));
     await t.runAsync(() async {
       final image = await b.toImage(pixelRatio: 1.5);
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);

@@ -54,13 +54,21 @@ static void my_application_activate(GApplication* application) {
 
   gtk_window_set_default_size(window, 1280, 720);
 
-  // icon beside the program: data/cmpl_studio.png
+  // icons beside the program: data/icons/cmpl_studio_<size>.png. Every size is
+  // given, because the small ones are drawn in their own simpler way.
   g_autofree gchar* program = g_file_read_link("/proc/self/exe", nullptr);
   if (program != nullptr) {
     g_autofree gchar* folder = g_path_get_dirname(program);
-    g_autofree gchar* icon =
-        g_build_filename(folder, "data", "cmpl_studio.png", nullptr);
-    gtk_window_set_icon_from_file(window, icon, nullptr);
+    GList* icons = nullptr;
+    for (int size : {16, 24, 32, 48, 64, 128, 256}) {
+      g_autofree gchar* name = g_strdup_printf("cmpl_studio_%d.png", size);
+      g_autofree gchar* path =
+          g_build_filename(folder, "data", "icons", name, nullptr);
+      GdkPixbuf* icon = gdk_pixbuf_new_from_file(path, nullptr);
+      if (icon != nullptr) icons = g_list_append(icons, icon);
+    }
+    gtk_window_set_icon_list(window, icons);
+    g_list_free_full(icons, g_object_unref);
   }
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();

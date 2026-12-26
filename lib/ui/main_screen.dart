@@ -669,6 +669,8 @@ class MainScreenState extends State<MainScreen> {
           child: Row(
             spacing: 8,
             children: [
+              const Logo(30),
+              const SizedBox(width: 2),
               Flexible(
                 child: PopupMenuButton<VoidCallback>(
                   tooltip: state.directory!,
