@@ -1,4 +1,4 @@
-// Builds the shared C++ library with CMake and bundles it with the app.
+// Builds the C++ library shared with cmpl with CMake and bundles it with the app.
 import 'dart:io';
 
 import 'package:code_assets/code_assets.dart';
@@ -54,14 +54,7 @@ void main(List<String> args) async {
         file: found.first.uri,
       ),
     );
-    for (final f in [
-      'CMakeLists.txt',
-      'xlsdata.h',
-      'xlsdata.cpp',
-      'xlswrite.cpp',
-    ]) {
-      output.dependencies.add(input.packageRoot.resolve('native/$f'));
-    }
+    output.dependencies.add(input.packageRoot.resolve('native/CMakeLists.txt'));
   });
 }
 

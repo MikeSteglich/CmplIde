@@ -25,7 +25,7 @@ Cmpl Studio is part of the CMPL distribution, which is built by `Cmpl2/dist/buil
 | `lib/model` | reader for CmplData with changes to the text, files of a model, results of cmpl |
 | `lib/backend` | computing, files and other programs: interfaces, and their local implementation (`*_io.dart`) |
 | `lib/xls` | Excel files: excel_plus reads them and calculates formulas, the library in `native` writes them |
-| `native` | C++ library for XlsData (cell ranges, CmplData, cells of the solution) and for writing `.xlsx` files with OpenXLSX, built by `hook/build.dart` |
+| `native` | build of the C++ library for XlsData (cell ranges, CmplData, cells of the solution) and for writing `.xlsx` files with OpenXLSX. Its source is part of cmpl, `src/XlsData` in Cmpl2, and is fetched at a fixed commit |
 | `lib/ui` | user interface |
 | `assets/i18n` | texts in German and English |
 
@@ -41,7 +41,7 @@ The runtime (a folder with `bin/cmpl`) is searched in this order, see `lib/backe
 
 ## Development
 
-Requirements: Flutter (Dart SDK ^3.12) and CMake; the first build fetches OpenXLSX at a fixed commit. Platform toolchains:
+Requirements: Flutter (Dart SDK ^3.12) and CMake; the first build fetches the XlsData library of cmpl and OpenXLSX at fixed commits. Platform toolchains:
 - macOS: Xcode
 - Windows: Visual Studio with the C++ workload
 - Linux: GTK 3 development packages, clang, cmake, ninja
@@ -80,7 +80,7 @@ The Xcode build phase **Bundle CMPL Runtime** (Release only) calls the bundler `
 
 ## macOS permissions
 
-- **Excel:** Cmpl Studio itself does not need Excel. Only `cmpl` started in a terminal still reads `%xlsdata` via xlwings, which controls Microsoft Excel with Apple Events.
+- **Excel:** neither Cmpl Studio nor `cmpl` (branch DevCmpl3) needs Excel for `%xlsdata`. An older `cmpl` started in a terminal reads it via xlwings, which controls Microsoft Excel with Apple Events.
 - **Sandbox:** the app is not sandboxed (`com.apple.security.app-sandbox` = false), because it starts cmpl and the solvers as external processes.
 
 ## Authors

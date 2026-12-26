@@ -1,33 +1,25 @@
+# The XlsData library is part of cmpl (Cmpl2, src/XlsData), so that both read and write Excel files the same way.
+# It is taken from there at a fixed commit. For changes to the library set the environment variable CMPL_XLSDATA_DIR
+# to the folder src/XlsData of a local copy.
 cmake_minimum_required(VERSION 3.16)
-project(xlsdata CXX C)
+project(cmpl_studio_native CXX C)
 
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-if(EMSCRIPTEN)
-  add_compile_options(-fexceptions)
-  add_link_options(-fexceptions)
-endif()
+set(COMMIT 38818e9573627eb5a008b72b7cf0e4c51689940c)
+set(FILES # name and SHA-256
+  CMakeLists.txt b1580b6aaa28221e1187b7c226286d1aa6d267ae71e18c776913838d277f4b83
+  xlsdata.h 4623041f8d0e6203ae03a20301978f80043da486a357ddbf13e5749d970d16e2
+  xlsdata.cpp becc2866777e1c3f72220a84bb08f3b98d926abbfbe07fec4e58ba2a57f00d90
+  xlsfile.cpp a5d6f82ff75144e8e652af270b9b5dd81cf0723fc3c91fdf8dc3f2d5b75bd877)
 
-set(CMAKE_POLICY_VERSION_MINIMUM 3.5) # miniz 3.0.2 asks for an older version
-include(FetchContent)
-foreach(o CREATE_DOCS BUILD_SAMPLES BUILD_TESTS BUILD_BENCHMARKS)
-  set(OPENXLSX_${o} OFF CACHE BOOL "" FORCE)
-endforeach()
-set(OPENXLSX_LIBRARY_TYPE STATIC CACHE STRING "" FORCE)
-FetchContent_Declare(openxlsx
-  GIT_REPOSITORY https://github.com/troldal/OpenXLSX.git
-  GIT_TAG c1220f3e0dc570f96fae456e69ac2eb13aa65f4d)
-FetchContent_MakeAvailable(openxlsx)
-
-if(EMSCRIPTEN)
-  add_executable(xlsdata xlsdata.cpp xlswrite.cpp)
-  target_link_options(xlsdata PRIVATE -sMODULARIZE=1 -sEXPORT_NAME=createXlsData
-    -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=web,node
-    -sEXPORTED_FUNCTIONS=_xd_plan,_xd_cmpldata,_xd_solution,_xd_write,_xd_free,_malloc,_free
-    -sEXPORTED_RUNTIME_METHODS=UTF8ToString,stringToNewUTF8,HEAPU8,HEAP32)
+set(XLSDATA_SHARED ON CACHE BOOL "" FORCE)
+if(DEFINED ENV{CMPL_XLSDATA_DIR})
+  set(source "$ENV{CMPL_XLSDATA_DIR}")
 else()
-  add_library(xlsdata SHARED xlsdata.cpp xlswrite.cpp)
-  set_target_properties(xlsdata PROPERTIES CXX_VISIBILITY_PRESET hidden)
+  set(source "${CMAKE_BINARY_DIR}/xlsdata-source")
+  while(FILES)
+    list(POP_FRONT FILES name hash)
+    file(DOWNLOAD "https://raw.githubusercontent.com/MikeSteglich/Cmpl2/${COMMIT}/src/XlsData/${name}" "${source}/${name}"
+      EXPECTED_HASH SHA256=${hash} TLS_VERIFY ON)
+  endwhile()
 endif()
-target_link_libraries(xlsdata PRIVATE OpenXLSX::OpenXLSX pugixml-static) # pugixml comes with OpenXLSX
+add_subdirectory("${source}" xlsdata)
