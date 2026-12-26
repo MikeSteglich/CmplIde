@@ -1,0 +1,197 @@
+import 'dart:io';
+import 'dart:math';
+
+import 'package:cmpl_ide/backend/backend.dart';
+import 'package:cmpl_ide/backend/backend_local_io.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const _model = '''
+%data d.cdat
+var:
+ x[S]: real[0..5];
+obj:
+ profit: sum{i in S: c[i]*x[i]} -> max;
+con:
+ {k in S: cap[k]: x[k] <= 4;}
+ lim: sum{i in S: x[i]} <= b;
+''';
+const _data = '%S set < 1..3 >\n%c[S] < 1 2 3 >\n%b < 7 >\n';
+
+/// a model HiGHS needs a long time for
+String _hard() {
+  final r = Random(3), n = 45;
+  final rows = [
+    for (var i = 0; i < 5; i++) List.generate(n, (_) => r.nextInt(100)),
+  ];
+  return 'var:\n x[1..$n]: binary;\nobj:\n sum{j in 1..$n: x[j]} -> max;\ncon:\n'
+      '${[
+        for (final (i, a) in rows.indexed) ' c$i: ${[for (final (j, v) in a.indexed) '$v*x[${j + 1}]'].join(' + ')} = ${a.fold(0, (s, v) => s + v) ~/ 2};\n',
+      ].join()}';
+}
+
+/// processes of the runtime, without those running [before]
+Future<List<String>> _processes(
+  String text, [
+  List<String> before = const [],
+]) async {
+  final r = await Process.run('ps', ['-A', '-o', 'pid=,command=']);
+  return [
+    for (final l in (r.stdout as String).split('\n'))
+      if (l.contains(text) && !before.contains(l.trim())) l.trim(),
+  ];
+}
+
+void main() {
+  final home = Platform.environment['CMPLHOME'];
+  late Directory dir;
+  final backend = LocalBackend(home);
+  setUp(() => dir = Directory.systemTemp.createTempSync('cmpl test'));
+  tearDown(() => dir.deleteSync(recursive: true));
+
+  test('solvers of cmpl.opt', () {
+    expect(
+      parseSolvers(
+        'HIGHS   ../a/highs\n# x\nSCIP ../b/scip\nGUROBI  gurobiCmpl\n',
+        (p) => !p.startsWith('../b/scip'),
+      ),
+      ['HIGHS', 'GUROBI'],
+    );
+  });
+
+  group('with cmpl', () {
+    SolveRequest request(
+      String text, {
+      Map<String, String> unsaved = const {},
+      bool check = false,
+    }) => SolveRequest(
+      directory: dir.path,
+      modelName: 'm.cmpl',
+      modelText: text,
+      unsaved: unsaved,
+      checkOnly: check,
+    );
+
+    test(
+      'the model over stdin, results over stdout, no files written',
+      () async {
+        File('${dir.path}/d.cdat').writeAsStringSync(_data);
+        final run = await backend.solve(request(_model));
+        final output = run.output.join();
+        final r = await run.result;
+        expect(r.messages!.status, 'normal');
+        final s = r.solutions!.solutions.single;
+        expect(
+          (r.solutions!.objectiveName, s.status, s.value),
+          ('profit', 'OPTIMAL', 18),
+        );
+        expect(s.variables.map((v) => (v.name, v.activity)), [
+          ('x[1]', 0),
+          ('x[2]', 3),
+          ('x[3]', 4),
+        ]);
+        expect(s.constraints.map((v) => v.name), [
+          'cap[1]',
+          'cap[2]',
+          'cap[3]',
+          'lim',
+        ]);
+        final o = await output;
+        expect(o, contains('Model status'));
+        expect(o, isNot(contains('xml')));
+        final left = dir.listSync().map((f) => f.uri.pathSegments.last).toSet();
+        expect(left.difference({'Highs.log'}), {'d.cdat'});
+      },
+    );
+
+    test('data not yet saved, the file stays', () async {
+      final f = File('${dir.path}/d.cdat')..writeAsStringSync(_data);
+      final run = await backend.solve(
+        request(_model, unsaved: {'d.cdat': _data.replaceAll('7', '8')}),
+      );
+      expect((await run.result).solutions!.solutions.single.value, 20);
+      expect(f.readAsStringSync(), _data);
+    });
+
+    test(
+      'errors with their place, also in an included file not yet saved',
+      () async {
+        File('${dir.path}/d.cdat').writeAsStringSync(_data);
+        var run = await backend.solve(
+          request(_model.replaceFirst('<= 4;', '<= ;')),
+        );
+        var r = await run.result;
+        expect(r.messages!.status, 'error');
+        expect(
+          (r.messages!.messages.first.file, r.messages!.messages.first.line),
+          ('m.cmpl', 7),
+        );
+        expect(r.solutions, isNull);
+
+        run = await backend.solve(
+          request(
+            '$_model%include i.cmpl\n',
+            unsaved: {'i.cmpl': 'var: y: real[0..1;'},
+          ),
+        );
+        final output = run.output.join();
+        r = await run.result;
+        expect(
+          (r.messages!.messages.first.file, r.messages!.messages.first.line),
+          ('i.cmpl', 1),
+        );
+        expect(await output, isNot(contains(Directory.systemTemp.path)));
+      },
+    );
+
+    test('check without solving', () async {
+      File('${dir.path}/d.cdat').writeAsStringSync(_data);
+      final run = await backend.solve(request(_model, check: true));
+      final r = await run.result;
+      expect((r.messages?.status, r.solutions), ('normal', null));
+    });
+
+    test('a broken end is noticed', () async {
+      final run = await backend.solve(
+        request(_model, unsaved: {'d.cdat': '$_data%z[Q] < 1 >\n'}),
+      );
+      expect((await run.result).broken, isTrue);
+    });
+
+    test('missing runtime', () {
+      expect(
+        LocalBackend(null).solve(request(_model)),
+        throwsA(isA<BackendException>()),
+      );
+    });
+
+    test('cancel stops cmpl and the solver', () async {
+      final others = await _processes(home!);
+      final run = await backend.solve(request(_hard()));
+      final output = StringBuffer();
+      run.output.listen(output.write);
+      for (var i = 0; i < 100 && !output.toString().contains('B&B'); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      final started = await _processes(home, others);
+      expect(started.where((l) => l.contains('/highs')), isNotEmpty);
+      expect(
+        output.toString(),
+        contains('B&B'),
+        reason: 'the output comes while the solver runs',
+      );
+      final watch = Stopwatch()..start();
+      await run.cancel();
+      expect(watch.elapsedMilliseconds, lessThan(4000));
+      expect((await run.result).cancelled, isTrue);
+      expect(await _processes(home, others), isEmpty);
+    });
+
+    test('cancel at once', () async {
+      final others = await _processes(home!);
+      final run = await backend.solve(request(_hard()));
+      await run.cancel();
+      expect((await run.result).cancelled, isTrue);
+      expect(await _processes(home, others), isEmpty);
+    });
+  }, skip: home == null ? 'CMPLHOME is not set' : false);
+}
