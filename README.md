@@ -13,7 +13,8 @@ Cmpl Studio is part of the CMPL distribution, which is built by `Cmpl2/dist/buil
 - **Solving** (F5), **checking** (F7) and **cancelling** (F6). Unsaved changes are used without saving the files. Cancelling stops cmpl with all its child processes.
 - **Zooming** the whole window with Cmd/Ctrl and +, - or 0 (original size).
 - **Light or dark**, as the system or fixed, and the files and projects opened last (menu File, start page).
-- **Settings** with the address of a CMPL server and an API key. They are only stored so far: models are solved on the own computer until there is the new server.
+- **Computing on a CMPL server**: the desktop app solves on the own computer or, if chosen in the settings, on a CMPL server with its address and an API key. Only the model and its data are sent, never an Excel file.
+- **Web version**: the same app in the browser, delivered by the CMPL server. The projects stay in the storage of the browser; files and projects (`.zip`) are opened and downloaded. It asks once for the API key.
 - **Nonlinear models** with SCIP, if it is part of the CMPL runtime.
 - **Results:** objective and statistics, solution as table, list of variables and constraints, messages with a jump to the line, live output of cmpl and the solver.
 - German and English.
@@ -82,6 +83,14 @@ python3 dist/buildDist.py --ide-bundle "../CmplIde/build/macos/Build/Products/Re
 The Xcode build phase **Bundle CMPL Runtime** (Release only) calls the bundler `$CMPL_BUNDLER` (default `../../pyCmplBin/bundleCmplIntoApp.sh`). If it does not exist, the phase only prints a warning. `buildDist.py` sets `CMPL_BUNDLER` to a path that does not exist and embeds the runtime itself.
 
 ### Builds on GitHub
+
+Web version (result in `build/web`, to be delivered at `/` of the address whose `/v1/` is the CMPL server):
+
+```bash
+tool/buildWeb.sh
+```
+
+`web/xlsdata.js` and `web/xlsdata.wasm` are the library for Excel data as WebAssembly. `.github/workflows/web.yml` builds and commits them for a push with `[build wasm]` in the commit message, and builds the web version with `[build web]`.
 
 `.github/workflows/desktop.yml` builds and tests the distribution for Windows, Linux and macOS (Apple silicon and Intel, one `.dmg` each) with the branch DevCmpl3 of Cmpl2, without cmplServer. A push builds only the systems named in the commit message, e.g. `[build linux]` or `[build macos macos-intel]`; by hand it is started under Actions. The results are attached to the run.
 
