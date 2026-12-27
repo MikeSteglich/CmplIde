@@ -81,6 +81,20 @@ class LocalBackend implements Backend {
   }
 
   @override
+  Future<String?> version() async {
+    final home = this.home;
+    if (home == null) return null;
+    try {
+      final r = await Process.run(_binary(home), ['-v']);
+      return RegExp(
+        r'CMPL version:\s*(\S+)',
+      ).firstMatch('${r.stdout}${r.stderr}')?[1];
+    } on ProcessException {
+      return null;
+    }
+  }
+
+  @override
   Future<List<String>> solvers() async {
     final home = this.home;
     if (home == null) return const [];

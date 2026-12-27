@@ -72,6 +72,9 @@ abstract class Backend {
 
   /// solvers that can be chosen
   Future<List<String>> solvers();
+
+  /// version of cmpl, null if there is none
+  Future<String?> version();
 }
 
 const localSupported = local.supported;

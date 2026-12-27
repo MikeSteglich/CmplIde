@@ -2,44 +2,49 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 
-Future<void> showAbout(BuildContext context, AppState state) =>
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Row(
-          spacing: 14,
-          children: [
-            Logo(56),
-            Text(
-              '$appName 3.0.0',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-            ),
-          ],
-        ),
-        content: SizedBox(
-          width: 420,
-          child: SelectableText(
-            '${state.strings('about.text')}\n\nwww.coliop.org\n\n'
-            'Cmpl, Coliop, pyCmpl, jCmpl, CmplServer: Mike Steglich\n'
-            'CMPL: Thomas Schleiff, Mike Steglich\n\n'
-            '© 2026 Mike Steglich, Technische Hochschule Wildau\n'
-            '${state.strings('about.license')}: AGPL-3.0-or-later\n'
-            'https://github.com/MikeSteglich/CmplIde',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () =>
-                showLicensePage(context: context, applicationName: appName),
-            child: Text(state.strings('about.licenses')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(state.strings('ok')),
+Future<void> showAbout(BuildContext context, AppState state) async {
+  final cmpl = await state.backend.version();
+  if (!context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Row(
+        spacing: 14,
+        children: [
+          Logo(56),
+          Text(
+            '$appName $appVersion',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
           ),
         ],
       ),
-    );
+      content: SizedBox(
+        width: 420,
+        child: SelectableText(
+          '${state.strings('about.text')}\n\n'
+          '${cmpl == null ? '' : '${state.strings('about.cmpl', {'version': cmpl})}\n\n'}'
+          'www.coliop.org\n\n'
+          'Cmpl, Coliop, pyCmpl, jCmpl, CmplServer: Mike Steglich\n'
+          'CMPL: Thomas Schleiff, Mike Steglich\n\n'
+          '© 2026 Mike Steglich, Technische Hochschule Wildau\n'
+          '${state.strings('about.license')}: AGPL-3.0-or-later\n'
+          'https://github.com/MikeSteglich/CmplIde',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () =>
+              showLicensePage(context: context, applicationName: appName),
+          child: Text(state.strings('about.licenses')),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(state.strings('ok')),
+        ),
+      ],
+    ),
+  );
+}
 
 class Logo extends StatelessWidget {
   final double size;

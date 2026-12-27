@@ -191,6 +191,11 @@ void main() {
       expect(r.solutions!.solutions.single.value, closeTo(2828.43, 0.1));
     });
 
+    test('version', () async {
+      expect(await backend.version(), matches(r'^\d+\.\d+\.\d+$'));
+      expect(await LocalBackend(null).version(), isNull);
+    });
+
     test('missing runtime', () {
       expect(
         LocalBackend(null).solve(request(_model)),

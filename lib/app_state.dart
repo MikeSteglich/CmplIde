@@ -20,6 +20,7 @@ import 'xls/workbook.dart';
 import 'xls/xlsdata.dart';
 
 const appName = 'Cmpl Studio';
+const appVersion = '1.0.0'; // as in pubspec.yaml, not that of cmpl
 
 enum RunStatus {
   none,

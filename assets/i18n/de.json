@@ -12,6 +12,7 @@
  "menu.model": "Modell",
  "menu.help": "Hilfe",
  "about": "Über Cmpl Studio",
+ "about.cmpl": "Enthält CMPL {version}",
  "about.text": "CMPL und Coliop sind COIN-OR-Projekte der Technischen Hochschule Wildau.",
  "about.license": "Lizenz",
  "about.licenses": "Alle Lizenzen",

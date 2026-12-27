@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -5,6 +6,7 @@ import 'package:cmpl_ide/app_state.dart';
 import 'package:cmpl_ide/backend/backend_local_io.dart';
 import 'package:cmpl_ide/backend/files_io.dart';
 import 'package:cmpl_ide/ui/grid.dart';
+import 'package:cmpl_ide/ui/about.dart';
 import 'package:cmpl_ide/ui/main_screen.dart';
 import 'package:cmpl_ide/ui/sheet_view.dart';
 import 'package:cmpl_ide/ui/sidebar.dart';
@@ -401,6 +403,27 @@ void main() {
     expect(state.recent, [dir.path]);
     await finish(t);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('version of the app and of cmpl', (t) async {
+    expect(
+      File('pubspec.yaml').readAsStringSync(),
+      contains('version: $appVersion+'),
+    );
+    await start(t);
+    final context = t.element(find.byType(MainScreen));
+    await t.runAsync(() async {
+      unawaited(showAbout(context, state));
+      await state.backend.version();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await t.pumpAndSettle();
+    expect(find.text('Cmpl Studio $appVersion'), findsOneWidget);
+    if (home != null) {
+      expect(find.textContaining('Enthält CMPL '), findsOneWidget);
+    }
+    await shot(t, 'about');
+    await finish(t);
+  });
 
   testWidgets('files of a model hidden in the list', (t) async {
     await start(t);
