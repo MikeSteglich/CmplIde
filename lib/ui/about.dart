@@ -11,7 +11,7 @@ Future<void> showAbout(BuildContext context, AppState state) =>
           children: [
             Logo(56),
             Text(
-              '$appName 2.0.0',
+              '$appName 3.0.0',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
             ),
           ],
