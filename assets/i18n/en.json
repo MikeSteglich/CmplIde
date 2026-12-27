@@ -46,6 +46,8 @@
  "project.empty": "There is no CMPL model in this folder yet. Create a file with +.",
  "project.choose": "Choose a file on the left.",
  "files": "Files",
+ "files.collapse": "Hide the files of the model",
+ "files.expand": "Show the files of the model",
  "files.other": "Other data",
  "file.new": "New file …",
  "file.name": "Name, e.g. model.cmpl or data.cdat",

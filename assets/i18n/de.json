@@ -46,6 +46,8 @@
  "project.empty": "In diesem Ordner gibt es noch kein CMPL-Modell. Mit + legen Sie eine Datei an.",
  "project.choose": "Wählen Sie links eine Datei.",
  "files": "Dateien",
+ "files.collapse": "Zugehörige Dateien ausblenden",
+ "files.expand": "Zugehörige Dateien anzeigen",
  "files.other": "Weitere Daten",
  "file.new": "Neue Datei …",
  "file.name": "Name, z. B. modell.cmpl oder daten.cdat",

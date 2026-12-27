@@ -402,6 +402,30 @@ void main() {
     await finish(t);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
+  testWidgets('files of a model hidden in the list', (t) async {
+    await start(t);
+    Finder side(String name) =>
+        find.descendant(of: find.byType(Sidebar), matching: find.text(name));
+    await shot(t, 'sidebar-open');
+    await t.tap(side('transport.cdat'));
+    await until(t, () => state.currentFile!.name == 'transport.cdat');
+    await t.tap(find.byTooltip('Zugehörige Dateien ausblenden'));
+    await t.pump();
+    expect(side('transport.cdat'), findsNothing);
+    expect(side('transport.cmpl'), findsOneWidget);
+    expect(state.currentFile!.name, 'transport.cdat', reason: 'stays open');
+    await shot(t, 'sidebar-collapsed');
+
+    // kept for the project, also after opening it again
+    await t.runAsync(() => state.openProject(dir.path));
+    await t.pump();
+    expect(side('transport.cdat'), findsNothing);
+    await t.tap(find.byTooltip('Zugehörige Dateien anzeigen'));
+    await t.pump();
+    expect(side('transport.cdat'), findsOneWidget);
+    await finish(t);
+  });
+
   testWidgets('changes by another program', (t) async {
     await start(t);
     await t.runAsync(() => state.open('transport.cdat'));

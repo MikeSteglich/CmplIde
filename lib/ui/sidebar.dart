@@ -20,7 +20,7 @@ class Sidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = state.strings;
+    final s = state.strings, collapsed = state.collapsed;
     return ColoredBox(
       color: Ui.surface,
       child: Column(
@@ -49,14 +49,17 @@ class Sidebar extends StatelessWidget {
           Expanded(
             child: ListView(
               children: [
-                for (final m in state.models) ...[
-                  _file(m.name, 0),
-                  for (final f in m.files) ...[
-                    _file(f, 1, missing: state.missing.contains(f)),
-                    if (state.bookOf[f] case final b?)
-                      _file(b, 2, missing: state.missing.contains(b)),
+                for (final m in state.models)
+                  if (collapsed.contains(m.name) && m.files.isNotEmpty)
+                    _file(m.name, 0, open: false, hidden: _below(m))
+                  else ...[
+                    _file(m.name, 0, open: m.files.isEmpty ? null : true),
+                    for (final f in m.files) ...[
+                      _file(f, 1, missing: state.missing.contains(f)),
+                      if (state.bookOf[f] case final b?)
+                        _file(b, 2, missing: state.missing.contains(b)),
+                    ],
                   ],
-                ],
                 if (state.otherFiles.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(14, 14, 0, 4),
@@ -74,15 +77,55 @@ class Sidebar extends StatelessWidget {
     );
   }
 
-  Widget _file(String name, int level, {bool missing = false}) {
-    final selected = state.currentFile?.name == name;
+  Set<String> _below(ModelFiles m) => {
+    for (final f in m.files) ...[f, ?state.bookOf[f]],
+  };
+
+  /// [open]: whether the files of the model are shown, null without files. [hidden]: those not shown, the row stands
+  /// for them
+  Widget _file(
+    String name,
+    int level, {
+    bool missing = false,
+    bool? open,
+    Set<String> hidden = const {},
+  }) {
+    final current = state.currentFile?.name;
+    final selected = current == name || hidden.contains(current);
     final row = InkWell(
       onTap: () => onOpen(name),
       child: Container(
         color: selected ? Ui.accentLight : null,
-        padding: EdgeInsets.fromLTRB(14.0 + 18 * level, 5, 10, 5),
+        padding: EdgeInsets.fromLTRB(
+          4.0 + (level == 0 ? 0 : 22 + 18 * level),
+          0,
+          10,
+          0,
+        ),
+        constraints: const BoxConstraints(minHeight: 29),
         child: Row(
           children: [
+            if (level == 0)
+              SizedBox(
+                width: 22,
+                child: open == null
+                    ? null
+                    : IconButton(
+                        onPressed: () => state.toggleCollapsed(name),
+                        tooltip: state.strings(
+                          open ? 'files.collapse' : 'files.expand',
+                        ),
+                        icon: Icon(
+                          open ? Icons.expand_more : Icons.chevron_right,
+                          size: 17,
+                        ),
+                        constraints: const BoxConstraints.tightFor(
+                          width: 22,
+                          height: 26,
+                        ),
+                        padding: EdgeInsets.zero,
+                      ),
+              ),
             Icon(
               switch (kindOfFile(name)) {
                 FileKind.model => Icons.functions,
@@ -110,7 +153,7 @@ class Sidebar extends StatelessWidget {
                 ),
               ),
             ),
-            if (state.isDirty(name))
+            if (state.isDirty(name) || hidden.any(state.isDirty))
               Icon(Icons.circle, size: 7, color: Ui.accent),
           ],
         ),

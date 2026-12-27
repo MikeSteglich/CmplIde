@@ -105,6 +105,20 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// models of the project whose files are hidden in the list on the left
+  Set<String> get collapsed => {
+    ...?prefs.getStringList('collapsed:$directory'),
+  };
+  void toggleCollapsed(String model) {
+    final v = collapsed;
+    if (!v.remove(model)) v.add(model);
+    prefs.setStringList('collapsed:$directory', [
+      for (final m in models)
+        if (v.contains(m.name)) m.name,
+    ]);
+    notifyListeners();
+  }
+
   /// light, dark or as the system
   ThemeMode get look =>
       ThemeMode.values.asNameMap()[prefs.getString('look')] ?? ThemeMode.system;
