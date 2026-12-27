@@ -12,6 +12,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'backend/backend.dart';
 import 'backend/backend_remote.dart';
 import 'backend/browser.dart';
+import 'backend/bundle.dart';
+import 'backend/disk.dart';
 import 'backend/files.dart';
 import 'document.dart';
 import 'i18n/strings.dart';
@@ -177,18 +179,58 @@ class AppState extends ChangeNotifier {
   Future<void> _loadProjects() async =>
       _stored = await store?.projects() ?? const [];
 
-  Future<void> createProject(String name, Map<String, List<int>> list) async {
+  Future<void> createProject(
+    String name,
+    Map<String, List<int>> list, {
+    Map<String, FolderFile> from = const {},
+    Object? folder,
+  }) async {
     final dir = await store!.create(name, list);
+    await disk?.link(dir, _places(list, from), folder);
     await _loadProjects();
     await openProject(dir);
   }
 
+  static Map<String, FolderFile> _places(
+    Map<String, List<int>> list,
+    Map<String, FolderFile> from,
+  ) => {
+    for (final e in list.entries)
+      e.key:
+          from[e.key] ??
+          FolderFile(e.key, () async => Uint8List.fromList(e.value)),
+  };
+
+  /// in the browser: the files on the disk that belong to the projects
+  late final Disk? disk = kIsWeb ? createDisk(files) : null;
+
+  /// files of the project that are newer here than on the disk
+  Set<String> pending = const {};
+
+  /// folder of the project on the disk, if there is one
+  String? diskFolder;
+
+  Future<void> updateDisk() async {
+    final dir = directory;
+    if (dir == null || disk == null) return;
+    final list = await disk!.pending(dir), folder = await disk!.folderOf(dir);
+    if (dir != directory) return;
+    pending = list;
+    diskFolder = folder;
+    notifyListeners();
+  }
+
   /// new files for the project; those with the name of an existing one replace it
-  Future<void> addFiles(Map<String, List<int>> list) async {
+  Future<void> addFiles(
+    Map<String, List<int>> list, {
+    Map<String, FolderFile> from = const {},
+  }) async {
     final dir = directory!;
     for (final e in list.entries) {
       await files.write(dir, e.key, e.value);
     }
+    await disk?.link(dir, _places(list, from));
+    await updateDisk();
     for (final name in list.keys) {
       if (documents.containsKey(name) || workbooks.containsKey(name)) {
         await reload(name);
@@ -209,6 +251,7 @@ class AppState extends ChangeNotifier {
     final names = await files.list(dir);
     if (names.length < 2) return deleteProject();
     await store!.delete(dir, name);
+    await disk?.forget(dir, name);
     final next = names.where(
       (n) => n != name && kindOfFile(n) != FileKind.other,
     );
@@ -219,6 +262,7 @@ class AppState extends ChangeNotifier {
     final dir = directory!;
     await cancel();
     await store!.delete(dir);
+    await disk?.forget(dir);
     await _loadProjects();
     _close();
     directory = null;
@@ -321,7 +365,8 @@ class AppState extends ChangeNotifier {
   List<OpenFile> get unsaved =>
       [...documents.values, ...workbooks.values].where((d) => d.dirty).toList();
   bool isDirty(String name) =>
-      documents[name]?.dirty ?? workbooks[name]?.dirty ?? false;
+      (documents[name]?.dirty ?? workbooks[name]?.dirty ?? false) ||
+      pending.contains(name);
 
   void _close() {
     _timer?.cancel();
@@ -342,9 +387,13 @@ class AppState extends ChangeNotifier {
   /// Opens the folder, or the folder of the file [path].
   Future<void> openProject(String dir, {String? file}) async {
     await cancel();
+    await disk?.pull(dir);
     final names = await files.list(dir); // fails before anything is closed
     _close();
     directory = dir;
+    pending = const {};
+    diskFolder = null;
+    await updateDisk();
     await _rebuild(names);
     await prefs.setStringList(
       'recent',
@@ -364,6 +413,7 @@ class AppState extends ChangeNotifier {
   Future<List<String>> refresh() async {
     final dir = directory;
     if (dir == null) return const [];
+    await disk?.pull(dir);
     final conflicts = <String>[];
     for (final d in documents.values.toList()) {
       final time = await files.modified(dir, d.name);
@@ -622,15 +672,17 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// file Excel keeps beside an open one
+  static String _mark(String name) =>
+      p.join(p.dirname(name), '~\$${p.basename(name)}');
+  Future<bool> _exists(String name) async =>
+      await disk?.exists(directory!, p.normalize(name)) ??
+      await files.exists(directory!, name);
+
   /// Files with changes that Excel has open at the moment, as far as it can be seen.
   Future<List<String>> openInExcel(List<OpenFile> list) async => [
     for (final d in list)
-      if (d is WorkbookFile &&
-          await files.exists(
-            directory!,
-            p.join(p.dirname(d.name), '~\$${p.basename(d.name)}'),
-          ))
-        d.name,
+      if (d is WorkbookFile && await _exists(_mark(d.name))) d.name,
   ];
 
   Future<void> save(OpenFile d) async {

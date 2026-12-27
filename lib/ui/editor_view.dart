@@ -100,6 +100,8 @@ class EditorView extends StatelessWidget {
               scrollController: d.scroll,
               findController: d.find,
               wordWrap: false,
+              // the editor would take the keys and do nothing, they belong to the menu
+              shortcutOverrideActions: {CodeShortcutSaveIntent: _LeaveToMenu()},
               autofocus: true,
               commentFormatter: d.kind == FileKind.data
                   ? DefaultCodeCommentFormatter(singleLinePrefix: '#')
@@ -530,4 +532,11 @@ class _ContextMenu implements SelectionToolbarController {
       ],
     ).then((f) => f?.call());
   }
+}
+
+class _LeaveToMenu extends Action<CodeShortcutSaveIntent> {
+  @override
+  bool isEnabled(CodeShortcutSaveIntent intent) => false;
+  @override
+  void invoke(CodeShortcutSaveIntent intent) {}
 }

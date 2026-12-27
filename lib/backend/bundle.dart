@@ -15,7 +15,10 @@ final _p = path.posix;
 class FolderFile {
   final String name;
   final Future<Uint8List> Function() read;
-  const FolderFile(this.name, this.read);
+
+  /// the file itself, if the browser can write it
+  final Object? handle;
+  const FolderFile(this.name, this.read, [this.handle]);
 }
 
 /// Files named by the models, included files and XlsData files among [files] (path in the project -> content), that are
@@ -68,18 +71,19 @@ String? findFile(String wanted, Iterable<String> names) {
 }
 
 /// Files from [source] that [files] lack, also those named in the files found on the way.
-Future<Map<String, Uint8List>> findLacking(
+Future<Map<String, FolderFile>> findLacking(
   Map<String, Uint8List> files,
   List<FolderFile> source,
 ) async {
-  final all = {...files}, result = <String, Uint8List>{};
+  final all = {...files}, result = <String, FolderFile>{};
   final byName = {for (final f in source) f.name: f};
   while (true) {
     var found = false;
     for (final name in lackingFiles(all)) {
       final f = byName[findFile(name, byName.keys)];
       if (f == null) continue;
-      result[name] = all[name] = await f.read();
+      all[name] = await f.read();
+      result[name] = f;
       found = true;
     }
     if (!found) return result;

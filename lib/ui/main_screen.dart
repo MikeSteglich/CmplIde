@@ -17,6 +17,7 @@ import '../backend/archive.dart';
 import '../backend/backend.dart';
 import '../backend/browser.dart';
 import '../backend/bundle.dart';
+import '../backend/disk.dart';
 import '../backend/system.dart';
 import '../document.dart';
 import '../i18n/strings.dart';
@@ -169,51 +170,57 @@ class MainScreenState extends State<MainScreen> {
 
   //*********** projects of the browser ************
 
-  /// files chosen by the user, those of a ZIP file unpacked; null: none
-  Future<(String, Map<String, Uint8List>)?> _pick() async {
-    final list = await openFiles(
-      acceptedTypeGroups: [
-        const XTypeGroup(
-          label: 'CMPL',
-          extensions: ['cmpl', 'cdat', 'xdat', 'xlsx', 'zip'],
-        ),
-      ],
-    );
-    if (list.isEmpty) return null;
-    final result = <String, Uint8List>{};
-    for (final f in list) {
-      final bytes = await f.readAsBytes();
-      if (p.extension(f.name).toLowerCase() == '.zip') {
-        result.addAll(unzip(bytes));
-      } else {
-        result[f.name] = bytes;
+  /// Files chosen by the user with their contents, those of a ZIP file unpacked; null: none. The browser keeps the way
+  /// back to the file on the disk if it can write it, but not into a ZIP file.
+  Future<(Picked, Map<String, Uint8List>)?> _pick() async {
+    const types = ['cmpl', 'cdat', 'xdat', 'xlsx', 'zip'];
+    final Picked? chosen;
+    if (state.disk!.writes) {
+      chosen = await state.disk!.pickFiles([for (final x in types) '.$x']);
+    } else {
+      final list = await openFiles(
+        acceptedTypeGroups: [
+          const XTypeGroup(label: 'CMPL', extensions: types),
+        ],
+      );
+      chosen = Picked('', [
+        for (final f in list) FolderFile(f.name, f.readAsBytes),
+      ]);
+    }
+    if (chosen == null || chosen.files.isEmpty) return null;
+    final contents = <String, Uint8List>{}, files = <FolderFile>[];
+    String? zip;
+    for (final f in chosen.files) {
+      final bytes = await f.read();
+      if (p.extension(f.name).toLowerCase() != '.zip') {
+        contents[f.name] = bytes;
+        files.add(f);
+        continue;
+      }
+      zip ??= f.name;
+      for (final e in unzip(bytes).entries) {
+        contents[e.key] = e.value;
+        files.add(FolderFile(e.key, () async => e.value));
       }
     }
-    if (result.keys.every((n) => kindOfFile(n) == FileKind.other)) {
+    if (contents.keys.every((n) => kindOfFile(n) == FileKind.other)) {
       if (mounted) showNote(context, s('web.noFiles'));
       return null;
     }
-    final zip = list.where((f) => f.name.toLowerCase().endsWith('.zip'));
-    final models = result.keys.where((n) => kindOfFile(n) == FileKind.model);
-    final first =
-        zip.firstOrNull?.name ?? models.firstOrNull ?? result.keys.first;
-    return (p.basenameWithoutExtension(first), result);
+    final models = contents.keys.where((n) => kindOfFile(n) == FileKind.model);
+    final first = zip ?? models.firstOrNull ?? contents.keys.first;
+    return (Picked(p.basenameWithoutExtension(first), files), contents);
   }
 
-  /// "Open" in the browser: a new project with the chosen files
+  Future<Picked?> _pickFolder() =>
+      state.disk!.writes ? state.disk!.pickFolder() : pickFolder();
+
+  /// "Open" in the browser: a new project with the chosen files, or the one that already belongs to them
   Future<void> _openFiles() async {
     if (!await leave()) return;
     await _try(() async {
-      if (await _pick() case (final name, final list)?) {
-        // those of a folder of the model may be chosen without it
-        list.addAll(
-          await findLacking(list, [
-            for (final e in list.entries)
-              FolderFile(e.key, () async => e.value),
-          ]),
-        );
-        await state.createProject(name, list);
-        await _askLacking();
+      if (await _pick() case (final chosen, final contents)?) {
+        await _start(chosen, contents);
       }
     });
   }
@@ -222,22 +229,50 @@ class MainScreenState extends State<MainScreen> {
   Future<void> _openFolderFiles() async {
     if (!await leave()) return;
     await _try(() async {
-      final chosen = await pickFolder();
+      final chosen = await _pickFolder();
       if (chosen == null) return;
-      final (name, source) = chosen;
-      final list = {
-        for (final f in source)
+      final contents = {
+        for (final f in chosen.files)
           if (!f.name.contains('/') && kindOfFile(f.name) != FileKind.other)
             f.name: await f.read(),
       };
-      if (list.isEmpty) {
+      if (contents.isEmpty) {
         if (mounted) showNote(context, s('web.noFiles'));
         return;
       }
-      list.addAll(await findLacking(list, source));
-      await state.createProject(name, list);
-      await _askLacking();
+      await _start(chosen, contents);
     });
+  }
+
+  Future<void> _start(Picked chosen, Map<String, Uint8List> contents) async {
+    final from = {
+      for (final f in chosen.files)
+        if (contents.containsKey(f.name)) f.name: f,
+    };
+    // those of a folder of the model may be chosen without it
+    final found = await findLacking(contents, chosen.files);
+    from.addAll(found);
+    for (final e in found.entries) {
+      contents[e.key] = await e.value.read();
+    }
+    final old = await state.disk!.projectOf(chosen);
+    if (old == null) {
+      await state.createProject(
+        chosen.name,
+        contents,
+        from: from,
+        folder: chosen.folder,
+      );
+    } else {
+      // opening brings the files up to date, only new ones are missing
+      await state.openProject(old);
+      final here = await state.store!.all(old);
+      from.removeWhere((n, _) => here.containsKey(n));
+      await state.addFiles({
+        for (final n in from.keys) n: contents[n]!,
+      }, from: from);
+    }
+    await _askLacking();
   }
 
   /// names the files the models lack, and loads them from a folder or a choice of files
@@ -249,7 +284,7 @@ class MainScreenState extends State<MainScreen> {
       final folder = await ask<bool?>(
         context,
         s('web.lacking'),
-        '${lacking.join('\n')}\n\n${s('web.lackingText')}',
+        '${lacking.join('\n')}\n\n${s('web.lackingText')}${state.disk!.writes ? '' : ' ${s('web.lackingUpload')}'}',
         [
           (s('web.later'), null),
           (s('web.chooseFiles'), false),
@@ -257,20 +292,13 @@ class MainScreenState extends State<MainScreen> {
         ],
       );
       if (folder == null) return;
-      final List<FolderFile> source;
-      if (folder) {
-        source = (await pickFolder())?.$2 ?? const [];
-      } else {
-        final chosen = await _pick();
-        source = [
-          for (final e in (chosen?.$2 ?? const <String, Uint8List>{}).entries)
-            FolderFile(e.key, () async => e.value),
-        ];
-      }
-      if (source.isEmpty) continue; // cancelled
-      final found = await findLacking(files, source);
+      final chosen = folder ? await _pickFolder() : (await _pick())?.$1;
+      if (chosen == null) continue; // cancelled
+      final found = await findLacking(files, chosen.files);
       if (found.isNotEmpty) {
-        await state.addFiles(found);
+        await state.addFiles({
+          for (final e in found.entries) e.key: await e.value.read(),
+        }, from: found);
       } else if (mounted) {
         showNote(context, s('web.notFound'));
       }
@@ -280,7 +308,8 @@ class MainScreenState extends State<MainScreen> {
   Future<void> _addFiles() => _try(() async {
     final chosen = await _pick();
     if (chosen == null) return;
-    final list = chosen.$2, dir = state.directory!;
+    final (picked, list) = chosen;
+    final dir = state.directory!;
     final old = [
       for (final n in list.keys)
         if (await state.files.exists(dir, n)) n,
@@ -295,9 +324,121 @@ class MainScreenState extends State<MainScreen> {
       );
       if (ok != true) return;
     }
-    await state.addFiles(list);
+    await state.addFiles(list, from: {for (final f in picked.files) f.name: f});
     await _askLacking();
   });
+
+  /// Saves in the browser and in the files on the disk. A browser that cannot write files downloads them instead.
+  Future<void> _saveToDisk(Set<String> names) async {
+    final disk = state.disk!, dir = state.directory!;
+    Future<void> inBrowser() async {
+      for (final n in names) {
+        final d = state.documents[n] ?? state.workbooks[n];
+        if (d != null && d.dirty) await state.save(d);
+      }
+    }
+
+    void note(String key, [Map<String, Object> args = const {}]) {
+      if (mounted) showNote(context, s(key, args));
+    }
+
+    if (!disk.writes) {
+      await inBrowser();
+      for (final n in names) {
+        download(p.basename(n), await state.files.readBytes(dir, n));
+        await disk.downloaded(dir, n);
+        // Safari loses the first of two downloads started together
+        if (names.length > 1) {
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        }
+      }
+      await state.updateDisk();
+      note('web.downloaded', {'files': names.map(p.basename).join(', ')});
+      return;
+    }
+
+    if (!await disk.staysInBrowser(dir)) {
+      var placed = true;
+      for (final n in names) {
+        placed = placed && await disk.hasPlace(dir, n);
+      }
+      if (!placed) {
+        if (!mounted) return;
+        final folder = await ask(context, s('web.where'), s('web.whereText'), [
+          (s('web.onlyBrowser'), false),
+          (s('web.chooseFolder'), true),
+        ]);
+        if (folder == null) return;
+        if (folder) {
+          await _chooseFolder();
+          return;
+        }
+        await disk.stayInBrowser(dir);
+      }
+    }
+    // the question of the browser must follow the click directly
+    final allowed = await disk.allow(dir, names);
+    await inBrowser();
+    if (!allowed) {
+      await state.updateDisk();
+      note('web.notAllowed');
+      return;
+    }
+    final written = <String>[];
+    var unplaced = false;
+    try {
+      for (final n in names) {
+        var r = await disk.write(dir, n);
+        if (r == DiskResult.changed) {
+          if (!mounted) return;
+          final mine = await ask(context, n, s('web.diskChanged'), [
+            (s('cancel'), null),
+            (s('web.takeDisk'), false),
+            (s('web.replaceYes'), true),
+          ]);
+          if (mine == null) continue;
+          if (mine) {
+            r = await disk.write(dir, n, force: true);
+          } else {
+            await disk.pull(dir, names: [n]);
+            if (state.documents.containsKey(n) ||
+                state.workbooks.containsKey(n)) {
+              await state.reload(n);
+            }
+          }
+        }
+        if (r == DiskResult.written) written.add(n);
+        if (r == DiskResult.unplaced) unplaced = true;
+      }
+    } catch (e) {
+      if (mounted) {
+        await ask<void>(context, s('error'), '${s('web.notWritten')}\n\n$e', [
+          (s('ok'), null),
+        ]);
+      }
+      return;
+    } finally {
+      await state.updateDisk();
+    }
+    if (written.isNotEmpty) {
+      final folder = state.diskFolder;
+      note('web.written', {
+        'files': [
+          for (final n in written) folder == null ? n : '$folder/$n',
+        ].join(', '),
+      });
+    } else if (unplaced) {
+      note('web.savedBrowser');
+    }
+  }
+
+  /// a folder on the disk for the project, all its files are written there
+  Future<void> _chooseFolder() async {
+    final chosen = await state.disk!.pickFolder(write: true);
+    if (chosen == null) return;
+    await state.disk!.moveTo(state.directory!, chosen.folder!);
+    await _saveToDisk((await state.projectFiles()).keys.toSet());
+  }
 
   Future<void> _newProject() async {
     if (!await leave() || !mounted) return;
@@ -334,6 +475,9 @@ class MainScreenState extends State<MainScreen> {
         p.basename(d.name),
         await state.files.readBytes(state.directory!, d.name),
       );
+      if (state.disk!.writes) return;
+      await state.disk!.downloaded(state.directory!, d.name);
+      await state.updateDisk();
     });
   }
 
@@ -361,6 +505,11 @@ class MainScreenState extends State<MainScreen> {
   }
 
   List<Command> get _storeCommands => [
+    if (state.disk?.writes ?? false)
+      Command(
+        s('web.toFolder'),
+        state.directory == null ? null : () => _try(_chooseFolder),
+      ),
     Command(s('web.add'), state.directory == null ? null : _addFiles),
     Command(s('web.download'), state.currentFile == null ? null : _download),
     Command(
@@ -465,12 +614,13 @@ class MainScreenState extends State<MainScreen> {
       if (mounted) showNote(context, s('file.badName'));
       return;
     }
-    await _try(
-      () => state.createFile(
+    await _try(() async {
+      await state.createFile(
         name,
         kindOfFile(name) == FileKind.model ? _emptyModel : _template(name),
-      ),
-    );
+      );
+      await state.updateDisk();
+    });
   }
 
   static const _emptyModel = 'par:\n\nvar:\n\nobj:\n\ncon:\n';
@@ -480,26 +630,35 @@ class MainScreenState extends State<MainScreen> {
       : '';
 
   /// saves [list], after a question if Excel has one of the files open
-  Future<void> _save(List<OpenFile> list) => _try(() async {
-    final open = await state.openInExcel(
-      list.where((d) => d.dirty || d is! WorkbookFile).toList(),
-    );
-    if (open.isNotEmpty) {
-      if (!mounted) return;
-      final ok = await ask(context, open.join(', '), s('xls.open'), [
-        (s('cancel'), false),
-        (s('file.save'), true),
-      ]);
-      if (ok != true) return;
-    }
-    for (final d in list) {
-      await state.save(d);
-    }
-  });
+  Future<void> _save(List<OpenFile> list, [Set<String> more = const {}]) =>
+      _try(() async {
+        final open = await state.openInExcel(
+          list.where((d) => d.dirty || d is! WorkbookFile).toList(),
+        );
+        if (open.isNotEmpty) {
+          if (!mounted) return;
+          final ok = await ask(context, open.join(', '), s('xls.open'), [
+            (s('cancel'), false),
+            (s('file.save'), true),
+          ]);
+          if (ok != true) return;
+        }
+        if (state.disk != null) {
+          return _saveToDisk({for (final d in list) d.name, ...more});
+        }
+        for (final d in list) {
+          await state.save(d);
+        }
+      });
+
+  bool get _canSaveAll => state.unsaved.isNotEmpty || state.pending.isNotEmpty;
+  void _saveAll() => _save(state.unsaved, state.pending);
 
   void _saveCurrent() {
     final d = state.currentFile, b = _book;
-    if (d != null) _save([d, if (b != null && b != d && b.dirty) b]);
+    if (d != null) {
+      _save([d, if (b != null && b != d && state.isDirty(b.name)) b]);
+    }
   }
 
   /// Excel file in the window, alone or beside its XlsData file
@@ -529,6 +688,7 @@ class MainScreenState extends State<MainScreen> {
     if (create == null) return;
     if (create) {
       await state.createFile(name, _template(name));
+      await state.updateDisk();
     } else if (web) {
       await _askLacking();
     }
@@ -608,7 +768,7 @@ class MainScreenState extends State<MainScreen> {
             ),
             Command(
               s('file.saveAll'),
-              state.unsaved.isEmpty ? null : () => _save(state.unsaved),
+              _canSaveAll ? _saveAll : null,
               _key(LogicalKeyboardKey.keyS, shift: true),
             ),
             Command(
@@ -954,10 +1114,7 @@ class MainScreenState extends State<MainScreen> {
           Command(s('project.openFolder'), _openFolder),
         if (_recentMenu() case final m when m.isNotEmpty)
           Command.menu(s('project.recent'), m),
-        Command(
-          s('file.saveAll'),
-          state.unsaved.isEmpty ? null : () => _save(state.unsaved),
-        ),
+        Command(s('file.saveAll'), _canSaveAll ? _saveAll : null),
         if (system != null)
           Command(s('window.new'), () => _try(system.newWindow)),
       ],
@@ -992,7 +1149,8 @@ class MainScreenState extends State<MainScreen> {
             );
       const separator = SizedBox(height: 26, child: VerticalDivider(width: 14));
       final unsaved =
-          (state.currentFile?.dirty ?? false) || (_book?.dirty ?? false);
+          state.isDirty(state.currentFile?.name ?? '') ||
+          state.isDirty(_book?.name ?? '');
       return Container(
         height: 50,
         color: Ui.surface,
@@ -1263,7 +1421,7 @@ class MainScreenState extends State<MainScreen> {
 
   Widget _welcome() => Center(
     child: SizedBox(
-      width: 460,
+      width: 600,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1284,8 +1442,9 @@ class MainScreenState extends State<MainScreen> {
             style: TextStyle(color: Ui.textSecondary),
           ),
           const SizedBox(height: 18),
-          Row(
+          Wrap(
             spacing: 10,
+            runSpacing: 10,
             children: state.store != null
                 ? [
                     FilledButton(

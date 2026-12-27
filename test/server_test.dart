@@ -176,8 +176,14 @@ void main() {
       'Book.xlsx',
       'inc/b.cmpl',
     });
-    expect(utf8.decode(found['inc/b.cmpl']!), 'right');
-    expect(lackingFiles({...model, ...found}), isEmpty);
+    expect(found['inc/b.cmpl']!.name, 'p/inc/b.cmpl');
+    expect(
+      lackingFiles({
+        ...model,
+        for (final e in found.entries) e.key: await e.value.read(),
+      }),
+      isEmpty,
+    );
   });
 
   test('names of the data files', () {

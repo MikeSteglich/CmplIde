@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:re_editor/re_editor.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// The whole app with cmpl. Needs CMPLHOME; SHOTS=folder writes pictures of the window.
@@ -799,6 +800,25 @@ void main() {
     expect(await solve('d.cmpl', '%xlsdata\n'), RunStatus.failed);
     expect(state.messages.single.description, 'Die Datei d.xdat fehlt.');
   }, skip: home == null);
+
+  testWidgets('Ctrl+S in the editor saves', (t) async {
+    await start(t);
+    final d = state.current!;
+    await t.tap(find.byType(CodeEditor));
+    await t.pump(const Duration(milliseconds: 400));
+    d.editor.text = '# saved\n${d.text}';
+    await t.pump();
+    expect(d.dirty, isTrue);
+    await t.runAsync(() async {
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyS);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    expect(d.dirty, isFalse);
+    expect(file(d.name), startsWith('# saved'));
+    await t.pump(const Duration(seconds: 1));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   for (final platform in [TargetPlatform.windows, TargetPlatform.macOS]) {
     testWidgets('zoom with the keyboard', (t) async {

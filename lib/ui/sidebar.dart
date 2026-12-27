@@ -72,6 +72,40 @@ class Sidebar extends StatelessWidget {
               ],
             ),
           ),
+          if (state.disk != null && state.directory != null)
+            Tooltip(
+              message: s(
+                !state.disk!.writes
+                    ? 'web.placeDownloadText'
+                    : state.diskFolder == null
+                    ? 'web.placeFilesText'
+                    : 'web.placeFolderText',
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 10, 10),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    Icon(
+                      state.disk!.writes
+                          ? Icons.save_outlined
+                          : Icons.download_outlined,
+                      size: 15,
+                      color: Ui.textSecondary,
+                    ),
+                    Expanded(
+                      child: Text(
+                        !state.disk!.writes
+                            ? s('web.placeDownload')
+                            : state.diskFolder ?? s('web.placeFiles'),
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: Ui.textSecondary),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );

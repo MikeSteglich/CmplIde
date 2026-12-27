@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:web/web.dart' as web;
 
 import 'bundle.dart';
+import 'disk.dart';
 
 void download(String name, Uint8List bytes) {
   final url = web.URL.createObjectURL(
@@ -23,7 +24,7 @@ void download(String name, Uint8List bytes) {
   );
 }
 
-Future<(String, List<FolderFile>)?> pickFolder() async {
+Future<Picked?> pickFolder() async {
   final input = web.HTMLInputElement()
     ..type = 'file'
     ..webkitdirectory = true;
@@ -55,7 +56,7 @@ Future<(String, List<FolderFile>)?> pickFolder() async {
     );
   }
   input.remove();
-  return folder.isEmpty ? null : (folder, result);
+  return folder.isEmpty ? null : Picked(folder, result);
 }
 
 void guardPage(bool Function() unsaved) => web.window.addEventListener(
