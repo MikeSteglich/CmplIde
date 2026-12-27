@@ -57,6 +57,7 @@ abstract final class Ui {
   static const tabular = [FontFeature.tabularFigures()];
 
   static String get monospace => switch (defaultTargetPlatform) {
+    _ when kIsWeb => 'Roboto Mono',
     TargetPlatform.macOS || TargetPlatform.iOS => 'Menlo',
     TargetPlatform.windows => 'Consolas',
     _ => 'monospace',

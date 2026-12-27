@@ -1,0 +1,226 @@
+/// Computing on a CMPL server (REST, see docs/api.md of CmplServer), for the desktop and the browser.
+library;
+
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
+
+import '../model/cmpl_model.dart';
+import '../model/cmpl_result.dart';
+import 'backend.dart';
+import 'files.dart';
+
+class RemoteBackend implements Backend {
+  /// address with /v1/ at the end
+  final Uri url;
+  final String apiKey;
+  final ProjectFiles files;
+  final http.Client _client;
+
+  RemoteBackend(String url, this.apiKey, this.files, {http.Client? client})
+    : url = apiUrl(url),
+      _client = client ?? http.Client();
+
+  /// https://server and https://server/v1/ mean the same
+  static Uri apiUrl(String url) {
+    var s = url.trim();
+    while (s.endsWith('/')) {
+      s = s.substring(0, s.length - 1);
+    }
+    return Uri.parse(s.endsWith('/v1') ? '$s/' : '$s/v1/');
+  }
+
+  Future<Map<String, dynamic>> _call(
+    String endpoint, [
+    Map<String, Object?>? body,
+  ]) async {
+    final headers = {
+      'X-API-Key': apiKey,
+      if (body != null) 'Content-Type': 'application/json',
+    };
+    final u = url.resolve(endpoint);
+    final http.Response r;
+    try {
+      r =
+          await (body == null
+                  ? _client.get(u, headers: headers)
+                  : _client.post(u, headers: headers, body: jsonEncode(body)))
+              .timeout(const Duration(seconds: 60));
+    } catch (_) {
+      throw BackendException('server.unreachable', {'url': url.origin});
+    }
+    Object? json;
+    try {
+      json = jsonDecode(utf8.decode(r.bodyBytes));
+    } on FormatException {
+      // an answer of a proxy
+    }
+    if (r.statusCode == 401) throw const BackendException('server.badKey');
+    if (json is! Map<String, dynamic>) {
+      throw r.statusCode == 502 || r.statusCode == 504
+          ? BackendException('server.unreachable', {'url': url.origin})
+          : BackendException('server.noAnswer', {
+              'url': url.origin,
+              'code': r.statusCode,
+            });
+    }
+    if (r.statusCode != 200) {
+      throw BackendException('server.refused', {
+        'message': '${json['message'] ?? r.statusCode}',
+      });
+    }
+    return json;
+  }
+
+  Map<String, dynamic>? _info;
+  Future<Map<String, dynamic>> info() async => _info ??= await _call('info');
+
+  @override
+  Future<List<String>> solvers() async => [
+    for (final s in (await info())['solvers'] as List? ?? const []) '$s',
+  ];
+
+  @override
+  Future<String?> version() async => (await info())['cmpl'] as String?;
+
+  @override
+  Future<SolveRun> solve(SolveRequest r) async {
+    if (apiKey.isEmpty) throw const BackendException('server.badKey');
+    final a = await _call('solve', {
+      'model': r.modelName,
+      'files': await collect(r),
+      if (r.solver != null) 'options': ['-solver', r.solver!],
+      'mode': r.checkOnly ? 'check' : 'solve',
+    });
+    return _RemoteRun(this, a['id'] as String);
+  }
+
+  /// The server knows data files by their ending. The CmplData made from an XlsData file gets it for the way there.
+  static String _sent(String name) =>
+      kindOfFile(name) == FileKind.xls ? '$name.cdat' : name;
+  static String _names(String text) =>
+      text.replaceAllMapped(_sentName, (m) => m[1]!);
+  static final _sentName = RegExp(r'(\.xdat)\.cdat\b', caseSensitive: false);
+
+  /// The model with all files it names, also those of its included files. A file that cannot be read is left out, cmpl
+  /// reports it.
+  Future<Map<String, String>> collect(SolveRequest r) async {
+    final result = {r.modelName: renameData(r.modelText, _sent)};
+    Future<void> add(String owner, String text) async {
+      for (var name in filesOfModel(r.modelName, text)) {
+        final include = kindOfFile(name) == FileKind.model;
+        // names in an included file belong to its own folder
+        final folder = p.dirname(owner);
+        if (folder != '.' && !p.isAbsolute(name)) {
+          name = '${folder.replaceAll(r'\', '/')}/$name';
+        }
+        if (result.containsKey(_sent(name))) continue;
+        try {
+          final t =
+              r.unsaved[name] ?? (await files.read(r.directory, name)).text;
+          result[_sent(name)] = t;
+          if (include || kindOfFile(name) == FileKind.other) await add(name, t);
+        } catch (_) {
+          // reported by cmpl
+        }
+      }
+    }
+
+    await add(r.modelName, r.modelText);
+    return result;
+  }
+}
+
+class _RemoteRun implements SolveRun {
+  final RemoteBackend _server;
+  final String _id;
+  final _output = StreamController<String>();
+  final _result = Completer<SolveResult>();
+  bool _cancelled = false;
+
+  _RemoteRun(this._server, this._id) {
+    _run();
+  }
+
+  @override
+  Stream<String> get output => _output.stream;
+
+  @override
+  Future<SolveResult> get result => _result.future;
+
+  Future<void> _run() async {
+    var offset = 0, failed = 0;
+    var rest = ''; // last line, not yet complete
+    try {
+      while (true) {
+        final Map<String, dynamic> a;
+        try {
+          a = await _server._call('results', {
+            'id': _id,
+            'outputOffset': offset,
+            'wait': 10,
+          });
+          failed = 0;
+        } on BackendException catch (e) {
+          // a short break of the connection does not matter, the server keeps the results
+          if (e.key != 'server.unreachable' || ++failed > 5) rethrow;
+          await Future<void>.delayed(Duration(seconds: failed));
+          continue;
+        }
+        offset = a['outputOffset'] as int? ?? offset;
+        final text = rest + RemoteBackend._names(a['output'] as String? ?? '');
+        final end = text.lastIndexOf('\n') + 1;
+        if (end > 0) _output.add(text.substring(0, end));
+        rest = text.substring(end);
+        final status = a['status'] as String;
+        if (status == 'waiting' || status == 'running') continue;
+        if (rest.isNotEmpty) _output.add('$rest\n');
+        _result.complete(_finished(status, a));
+        return;
+      }
+    } catch (e, s) {
+      _result.completeError(e, s);
+    } finally {
+      unawaited(_output.close());
+    }
+  }
+
+  SolveResult _finished(String status, Map<String, dynamic> a) {
+    if (status == 'cancelled') {
+      if (_cancelled) return const SolveResult(cancelled: true);
+      throw BackendException('server.stopped', {'message': '${a['message']}'});
+    }
+    final documents = a['messages'] as String?;
+    final messages = documents == null ? null : RemoteBackend._names(documents);
+    final solution = a['solution'] as String?;
+    final text = RemoteBackend._names('${a['message'] ?? ''}');
+    if (status == 'error' && (a['reason'] != 'cmpl' || messages == null)) {
+      throw BackendException('server.stopped', {'message': text});
+    }
+    return SolveResult(
+      // the documents are only there if they have content
+      messages: messages == null
+          ? CmplMessages('normal', text, const [])
+          : CmplMessages.parse(messages),
+      solutions: solution == null ? null : CmplSolutions.parse(solution),
+    );
+  }
+
+  @override
+  Future<void> cancel() async {
+    if (_result.isCompleted || _cancelled) return;
+    _cancelled = true;
+    try {
+      await _server._call('cancel', {'id': _id});
+    } on BackendException {
+      // the server ends the problem itself when nobody asks for it any more
+      if (!_result.isCompleted) {
+        _result.complete(const SolveResult(cancelled: true));
+      }
+      return;
+    }
+    await _result.future.then<void>((_) {}, onError: (_) {});
+  }
+}

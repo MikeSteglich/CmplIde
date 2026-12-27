@@ -77,6 +77,22 @@ String xlsDataAsData(String modelName, String text) {
   return o.toString();
 }
 
+/// The model with other names of its data files.
+String renameData(String text, String Function(String name) rename) {
+  final o = StringBuffer();
+  var end = 0;
+  for (final m in _header.allMatches(withoutComments(text))) {
+    final name = m[2]!.replaceAll(RegExp('["\']'), '').trim();
+    if (m[1] != 'data' || name.isEmpty || rename(name) == name) continue;
+    o
+      ..write(text.substring(end, m.end - m[2]!.length))
+      ..write('"${rename(name)}"');
+    end = m.end;
+  }
+  o.write(text.substring(end));
+  return o.toString();
+}
+
 /// Name with its origin, for the suggestions while typing.
 class CmplName {
   final String name;

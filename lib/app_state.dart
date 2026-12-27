@@ -10,6 +10,8 @@ import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'backend/backend.dart';
+import 'backend/backend_remote.dart';
+import 'backend/browser.dart';
 import 'backend/files.dart';
 import 'document.dart';
 import 'i18n/strings.dart';
@@ -46,11 +48,12 @@ typedef RecentFile = ({String directory, String name});
 
 class AppState extends ChangeNotifier {
   final SharedPreferences prefs;
-  final Backend backend;
+  final Backend? _local; // null in the browser
+  late Backend backend = onServer ? _remote() : _local!;
   final ProjectFiles files;
   Strings strings;
 
-  AppState(this.prefs, this.backend, this.files, this.strings);
+  AppState(this.prefs, this._local, this.files, this.strings);
 
   static Future<AppState> create({
     Backend? backend,
@@ -60,11 +63,13 @@ class AppState extends ChangeNotifier {
     final language = prefs.getString('language') ?? systemLanguage();
     final s = AppState(
       prefs,
-      backend ?? createLocalBackend(),
+      backend ?? (localSupported ? createLocalBackend() : null),
       files ?? createFiles(),
       await Strings.load(language),
     );
-    s.solvers = await s.backend.solvers();
+    await s._loadProjects();
+    final connected = s.connect();
+    if (!s.onServer) await connected; // a server may be far away
     return s;
   }
 
@@ -128,17 +133,95 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// CMPL server and the key for it, used as soon as there is the new server
-  String get serverUrl => prefs.getString('server.url') ?? '';
+  /// computing on a CMPL server instead of this computer
+  bool get onServer => _local == null || (prefs.getBool('server.use') ?? false);
+
+  /// CMPL server and the key for it; the app in the browser uses the server it comes from
+  String get serverUrl =>
+      kIsWeb ? pageOrigin : prefs.getString('server.url') ?? '';
   String get apiKey => prefs.getString('server.apiKey') ?? '';
-  void setServer(String url, String apiKey) {
-    prefs.setString('server.url', url);
-    prefs.setString('server.apiKey', apiKey);
+  Future<void> setServer(String url, String apiKey, {bool? use}) async {
+    await prefs.setString('server.url', url);
+    await prefs.setString('server.apiKey', apiKey);
+    if (use != null) await prefs.setBool('server.use', use);
+    await connect();
+  }
+
+  RemoteBackend _remote() => RemoteBackend(serverUrl, apiKey, files);
+
+  /// takes the place of computing from the settings and asks it for its solvers
+  Future<void> connect() async {
+    final b = backend = onServer ? _remote() : _local!;
+    List<String> list;
+    try {
+      list = onServer && apiKey.isEmpty ? const [] : await b.solvers();
+    } on BackendException {
+      list = const []; // reported with the next computation
+    }
+    if (b != backend) return;
+    solvers = list;
     notifyListeners();
   }
 
   /// projects opened last
-  List<String> get recent => prefs.getStringList('recent') ?? const [];
+  List<String> get recent {
+    final list = prefs.getStringList('recent') ?? const [];
+    return [...list, ..._stored.where((d) => !list.contains(d))];
+  }
+
+  //*********** projects of the browser ************
+
+  ProjectStore? get store =>
+      files is ProjectStore ? files as ProjectStore : null;
+  List<String> _stored = const [];
+  Future<void> _loadProjects() async =>
+      _stored = await store?.projects() ?? const [];
+
+  Future<void> createProject(String name, Map<String, List<int>> list) async {
+    final dir = await store!.create(name, list);
+    await _loadProjects();
+    await openProject(dir);
+  }
+
+  /// new files for the project; those with the name of an existing one replace it
+  Future<void> addFiles(Map<String, List<int>> list) async {
+    final dir = directory!;
+    for (final e in list.entries) {
+      await files.write(dir, e.key, e.value);
+    }
+    for (final name in list.keys) {
+      if (documents.containsKey(name) || workbooks.containsKey(name)) {
+        await reload(name);
+      }
+    }
+    await _rebuild(await files.list(dir));
+  }
+
+  Future<void> deleteFile(String name) async {
+    final dir = directory!;
+    final names = await files.list(dir);
+    if (names.length < 2) return deleteProject();
+    await store!.delete(dir, name);
+    final next = names.where(
+      (n) => n != name && kindOfFile(n) != FileKind.other,
+    );
+    await openProject(dir, file: next.firstOrNull);
+  }
+
+  Future<void> deleteProject() async {
+    final dir = directory!;
+    await cancel();
+    await store!.delete(dir);
+    await _loadProjects();
+    _close();
+    directory = null;
+    await prefs.setStringList('recent', recent.where((d) => d != dir).toList());
+    await prefs.setStringList('recentFiles', [
+      for (final f in recentFiles)
+        if (f.directory != dir) jsonEncode([f.directory, f.name]),
+    ]);
+    notifyListeners();
+  }
 
   /// files opened last, the current one first
   List<RecentFile> get recentFiles => [
@@ -233,10 +316,8 @@ class AppState extends ChangeNotifier {
   bool isDirty(String name) =>
       documents[name]?.dirty ?? workbooks[name]?.dirty ?? false;
 
-  /// Opens the folder, or the folder of the file [path].
-  Future<void> openProject(String dir, {String? file}) async {
-    await cancel();
-    final names = await files.list(dir); // fails before anything is closed
+  void _close() {
+    _timer?.cancel();
     for (final d in [...documents.values, ...workbooks.values]) {
       d.dispose();
     }
@@ -247,9 +328,16 @@ class AppState extends ChangeNotifier {
     current = null;
     currentBook = null;
     model = null;
-    directory = dir;
     _closedData.clear();
     _clearResults();
+  }
+
+  /// Opens the folder, or the folder of the file [path].
+  Future<void> openProject(String dir, {String? file}) async {
+    await cancel();
+    final names = await files.list(dir); // fails before anything is closed
+    _close();
+    directory = dir;
     await _rebuild(names);
     await prefs.setStringList(
       'recent',

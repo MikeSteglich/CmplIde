@@ -1,12 +1,13 @@
 /// Cmpl Studio - models of CMPL and their data: editing, computing, results.
 library;
 
-import 'dart:io' show Directory;
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'app_state.dart';
+import 'backend/browser.dart';
 import 'backend/system.dart';
 import 'ui/main_screen.dart';
 import 'ui/studio_app.dart';
@@ -14,6 +15,23 @@ import 'ui/studio_app.dart';
 /// args: model file to open, --new: without the last project
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (!kIsWeb) await _showWindow();
+  final state = await AppState.create();
+  if (kIsWeb) guardPage(() => state.unsaved.isNotEmpty);
+  final file = args.where((a) => !a.startsWith('-')).firstOrNull;
+  final last = args.contains('--new') ? null : state.recent.firstOrNull;
+  runApp(
+    CmplStudio(
+      state: state,
+      system: kIsWeb ? null : createSystemActions(),
+      open:
+          file ??
+          (last != null && await state.projectExists(last) ? last : null),
+    ),
+  );
+}
+
+Future<void> _showWindow() async {
   await windowManager.ensureInitialized();
   await windowManager.waitUntilReadyToShow(
     const WindowOptions(
@@ -28,22 +46,6 @@ Future<void> main(List<String> args) async {
     },
   );
   await windowManager.setPreventClose(true);
-  final state = await AppState.create();
-  final file = args.where((a) => !a.startsWith('-')).firstOrNull;
-  final last = state.recent.firstOrNull;
-  runApp(
-    CmplStudio(
-      state: state,
-      system: createSystemActions(),
-      open:
-          file ??
-          (args.contains('--new') ||
-                  last == null ||
-                  !Directory(last).existsSync()
-              ? null
-              : last),
-    ),
-  );
 }
 
 class CmplStudio extends StatefulWidget {
@@ -63,7 +65,7 @@ class _CmplStudioState extends State<CmplStudio> with WindowListener {
   @override
   void initState() {
     super.initState();
-    windowManager.addListener(this);
+    if (!kIsWeb) windowManager.addListener(this);
     widget.state.addListener(_setTitle);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (widget.open != null) _screen.currentState?.openPath(widget.open!);
@@ -72,7 +74,7 @@ class _CmplStudioState extends State<CmplStudio> with WindowListener {
 
   @override
   void dispose() {
-    windowManager.removeListener(this);
+    if (!kIsWeb) windowManager.removeListener(this);
     widget.state.removeListener(_setTitle);
     super.dispose();
   }
@@ -84,7 +86,13 @@ class _CmplStudioState extends State<CmplStudio> with WindowListener {
         : '${s.projectName}${s.unsaved.isEmpty ? '' : ' •'} – $appName';
     if (title == _title) return;
     _title = title;
-    windowManager.setTitle(title);
+    if (kIsWeb) {
+      SystemChrome.setApplicationSwitcherDescription(
+        ApplicationSwitcherDescription(label: title),
+      );
+    } else {
+      windowManager.setTitle(title);
+    }
   }
 
   bool _closing = false;
@@ -106,5 +114,7 @@ class _CmplStudioState extends State<CmplStudio> with WindowListener {
   );
 
   /// title bar of the window
-  void _setLook(Brightness b) => windowManager.setBrightness(b);
+  void _setLook(Brightness b) {
+    if (!kIsWeb) windowManager.setBrightness(b);
+  }
 }

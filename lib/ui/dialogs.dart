@@ -50,9 +50,11 @@ Future<List<String>?> askValues(
   String title,
   List<String> names, {
   List<String> initial = const [],
+  String? text,
+  bool secret = false,
 }) => showDialog<List<String>>(
   context: context,
-  builder: (_) => _ValuesDialog(s, title, names, initial),
+  builder: (_) => _ValuesDialog(s, title, names, initial, text, secret),
 );
 
 class _ValuesDialog extends StatefulWidget {
@@ -60,7 +62,16 @@ class _ValuesDialog extends StatefulWidget {
   final String title;
   final List<String> names;
   final List<String> initial;
-  const _ValuesDialog(this.strings, this.title, this.names, this.initial);
+  final String? text; // above the fields
+  final bool secret;
+  const _ValuesDialog(
+    this.strings,
+    this.title,
+    this.names,
+    this.initial,
+    this.text,
+    this.secret,
+  );
 
   @override
   State<_ValuesDialog> createState() => _ValuesDialogState();
@@ -92,11 +103,14 @@ class _ValuesDialogState extends State<_ValuesDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           spacing: 12,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (widget.text != null) Text(widget.text!),
             for (final (i, n) in widget.names.indexed)
               TextField(
                 controller: _fields[i],
                 autofocus: i == 0,
+                obscureText: widget.secret,
                 decoration: InputDecoration(labelText: n),
                 onChanged: (_) => setState(() {}),
                 onSubmitted: (_) =>

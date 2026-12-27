@@ -4,6 +4,8 @@ library;
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../backend/backend.dart';
+import '../backend/backend_remote.dart';
 import '../i18n/strings.dart';
 import 'results_panel.dart' show Choice;
 import 'theme.dart';
@@ -33,17 +35,58 @@ class _SettingsState extends State<_Settings> {
     super.dispose();
   }
 
-  void _ok() {
+  late bool _use = state.onServer;
+  bool _testing = false, _failed = false;
+  String? _answer;
+
+  bool _check({required bool needed}) {
+    if (!localSupported) return true;
     final url = _url.text.trim(), u = Uri.tryParse(url);
-    if (url.isNotEmpty &&
-        (u == null ||
-            !{'http', 'https'}.contains(u.scheme) ||
-            u.host.isEmpty)) {
-      setState(() => _badUrl = true);
-      return;
-    }
-    state.setServer(url, _key.text.trim());
+    final ok = url.isEmpty
+        ? !needed
+        : u != null &&
+              {'http', 'https'}.contains(u.scheme) &&
+              u.host.isNotEmpty;
+    if (!ok) setState(() => _badUrl = true);
+    return ok;
+  }
+
+  void _ok() {
+    if (!_check(needed: _use)) return;
+    state.setServer(
+      _url.text.trim(),
+      _key.text.trim(),
+      use: localSupported ? _use : null,
+    );
     Navigator.pop(context);
+  }
+
+  Future<void> _test() async {
+    if (!_check(needed: true)) return;
+    setState(() => _testing = true);
+    final s = state.strings;
+    var failed = false;
+    String answer;
+    try {
+      final i = await RemoteBackend(
+        localSupported ? _url.text : state.serverUrl,
+        _key.text.trim(),
+        state.files,
+      ).info();
+      answer = s('settings.connected', {
+        'version': '${i['cmpl']}',
+        'solvers': (i['solvers'] as List? ?? const []).join(', '),
+      });
+    } on BackendException catch (e) {
+      failed = true;
+      answer = s(e.key, e.args);
+    }
+    if (!mounted) return;
+    setState(() {
+      _testing = false;
+      _failed = failed;
+      _answer = answer;
+    });
   }
 
   Widget _row(String label, Widget child) => Padding(
@@ -99,28 +142,31 @@ class _SettingsState extends State<_Settings> {
                   style: Ui.sectionLabel,
                 ),
                 const SizedBox(height: 8),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(10),
-                  margin: const EdgeInsets.only(bottom: 12),
-                  decoration: BoxDecoration(
-                    color: Ui.warningLight,
-                    borderRadius: BorderRadius.circular(Ui.radius),
-                  ),
-                  child: Text(s('settings.serverLater')),
-                ),
-                _row(
-                  s('settings.url'),
-                  TextField(
-                    controller: _url,
-                    decoration: InputDecoration(
-                      hintText: 'https://…',
-                      errorText: _badUrl ? s('settings.badUrl') : null,
+                if (localSupported)
+                  _row(
+                    s('settings.compute'),
+                    Choice<bool>(
+                      value: _use,
+                      items: {
+                        false: s('settings.compute.local'),
+                        true: s('settings.compute.server'),
+                      },
+                      onChanged: (v) => setState(() => _use = v),
                     ),
-                    onChanged: (_) => setState(() => _badUrl = false),
-                    onSubmitted: (_) => _ok(),
                   ),
-                ),
+                if (localSupported)
+                  _row(
+                    s('settings.url'),
+                    TextField(
+                      controller: _url,
+                      decoration: InputDecoration(
+                        hintText: 'https://…',
+                        errorText: _badUrl ? s('settings.badUrl') : null,
+                      ),
+                      onChanged: (_) => setState(() => _badUrl = false),
+                      onSubmitted: (_) => _ok(),
+                    ),
+                  ),
                 _row(
                   s('settings.apiKey'),
                   TextField(
@@ -143,6 +189,23 @@ class _SettingsState extends State<_Settings> {
                     ),
                     onSubmitted: (_) => _ok(),
                   ),
+                ),
+                Row(
+                  spacing: 12,
+                  children: [
+                    OutlinedButton(
+                      onPressed: _testing ? null : _test,
+                      child: Text(s('settings.test')),
+                    ),
+                    Expanded(
+                      child: Text(
+                        _answer ?? '',
+                        style: TextStyle(
+                          color: _failed ? Ui.error : Ui.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

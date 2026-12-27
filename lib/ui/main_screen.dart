@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' show max;
 import 'dart:ui' show AppExitResponse;
 
@@ -12,7 +13,9 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import '../app_state.dart';
+import '../backend/archive.dart';
 import '../backend/backend.dart';
+import '../backend/browser.dart';
 import '../backend/system.dart';
 import '../document.dart';
 import '../i18n/strings.dart';
@@ -65,6 +68,7 @@ class MainScreenState extends State<MainScreen> {
   AppState get state => widget.state;
   Strings get s => state.strings;
   bool get _mac => defaultTargetPlatform == TargetPlatform.macOS;
+  bool get _systemMenu => _mac && !kIsWeb;
 
   @override
   void initState() {
@@ -162,6 +166,178 @@ class MainScreenState extends State<MainScreen> {
     if (f != null) await openPath(f.path);
   }
 
+  //*********** projects of the browser ************
+
+  /// files chosen by the user, those of a ZIP file unpacked; null: none
+  Future<(String, Map<String, Uint8List>)?> _pick() async {
+    final list = await openFiles(
+      acceptedTypeGroups: [
+        const XTypeGroup(
+          label: 'CMPL',
+          extensions: ['cmpl', 'cdat', 'xdat', 'xlsx', 'zip'],
+        ),
+      ],
+    );
+    if (list.isEmpty) return null;
+    final result = <String, Uint8List>{};
+    for (final f in list) {
+      final bytes = await f.readAsBytes();
+      if (p.extension(f.name).toLowerCase() == '.zip') {
+        result.addAll(unzip(bytes));
+      } else {
+        result[f.name] = bytes;
+      }
+    }
+    if (result.keys.every((n) => kindOfFile(n) == FileKind.other)) {
+      if (mounted) showNote(context, s('web.noFiles'));
+      return null;
+    }
+    final zip = list.where((f) => f.name.toLowerCase().endsWith('.zip'));
+    final models = result.keys.where((n) => kindOfFile(n) == FileKind.model);
+    final first =
+        zip.firstOrNull?.name ?? models.firstOrNull ?? result.keys.first;
+    return (p.basenameWithoutExtension(first), result);
+  }
+
+  /// "Open" in the browser: a new project with the chosen files
+  Future<void> _openFiles() async {
+    if (!await leave()) return;
+    await _try(() async {
+      if (await _pick() case (final name, final list)?) {
+        await state.createProject(name, list);
+      }
+    });
+  }
+
+  Future<void> _addFiles() => _try(() async {
+    final chosen = await _pick();
+    if (chosen == null) return;
+    final list = chosen.$2, dir = state.directory!;
+    final old = [
+      for (final n in list.keys)
+        if (await state.files.exists(dir, n)) n,
+    ];
+    if (old.isNotEmpty) {
+      if (!mounted) return;
+      final ok = await ask(
+        context,
+        s('web.add'),
+        '${s('web.replace')}\n\n${old.join('\n')}',
+        [(s('cancel'), false), (s('web.replaceYes'), true)],
+      );
+      if (ok != true) return;
+    }
+    await state.addFiles(list);
+  });
+
+  Future<void> _newProject() async {
+    if (!await leave() || !mounted) return;
+    final v = await askValues(context, s, s('web.new'), [s('web.name')]);
+    if (v == null) return;
+    await _try(
+      () => state.createProject(v.single, {
+        '${v.single.replaceAll(RegExp(r'[/\\:*?"<>|]'), ' ').trim()}.cmpl': utf8
+            .encode(_emptyModel),
+      }),
+    );
+  }
+
+  Future<void> _openExample() => _try(() async {
+    if (!await leave()) return;
+    const names = [
+      'transport.cmpl',
+      'transport.cdat',
+      'transport-excel.cmpl',
+      'transport.xdat',
+      'transport.xlsx',
+    ];
+    await state.createProject(s('web.exampleName'), {
+      for (final n in names)
+        n: (await rootBundle.load('assets/example/$n')).buffer.asUint8List(),
+    });
+  });
+
+  void _download() {
+    final d = state.currentFile!;
+    _try(() async {
+      await state.save(d); // the file as it is on the screen
+      download(
+        p.basename(d.name),
+        await state.files.readBytes(state.directory!, d.name),
+      );
+    });
+  }
+
+  void _downloadAll() => _try(() async {
+    await state.saveAll();
+    download(
+      '${state.projectName}.zip',
+      zip(await state.store!.all(state.directory!)),
+    );
+  });
+
+  Future<void> _delete({required bool project}) async {
+    final ok = await ask(
+      context,
+      project ? state.projectName : state.currentFile!.name,
+      s(project ? 'web.deleteProjectText' : 'web.deleteFileText'),
+      [(s('cancel'), false), (s('web.delete'), true)],
+    );
+    if (ok != true) return;
+    await _try(
+      project
+          ? state.deleteProject
+          : () => state.deleteFile(state.currentFile!.name),
+    );
+  }
+
+  List<Command> get _storeCommands => [
+    Command(s('web.add'), state.directory == null ? null : _addFiles),
+    Command(s('web.download'), state.currentFile == null ? null : _download),
+    Command(
+      s('web.downloadAll'),
+      state.directory == null ? null : _downloadAll,
+    ),
+  ];
+
+  List<Command> get _deleteCommands => [
+    Command(
+      s('web.deleteFile'),
+      state.currentFile == null ? null : () => _delete(project: false),
+    ),
+    Command(
+      s('web.deleteProject'),
+      state.directory == null ? null : () => _delete(project: true),
+    ),
+  ];
+
+  /// Computes the model. On a server the API key is asked for, if there is none or the server does not accept it.
+  Future<void> _solve({bool checkOnly = false}) async {
+    if (state.onServer && state.apiKey.isEmpty && !await _askKey()) return;
+    await state.solve(checkOnly: checkOnly);
+    if (state.failure == 'server.badKey' && mounted && await _askKey()) {
+      await state.solve(checkOnly: checkOnly);
+    }
+  }
+
+  Future<bool> _askKey() async {
+    final again = state.apiKey.isNotEmpty;
+    final v = await askValues(
+      context,
+      s,
+      s('key.title'),
+      [s('settings.apiKey')],
+      text: [
+        if (again) s('server.badKey'),
+        s(kIsWeb ? 'key.text' : 'key.textApp'),
+      ].join('\n\n'),
+      secret: true,
+    );
+    if (v == null) return false;
+    await state.setServer(state.serverUrl, v.single);
+    return true;
+  }
+
   Future<void> _openRecent(String dir) async {
     if (!await leave()) return;
     await _try(() async {
@@ -223,12 +399,12 @@ class MainScreenState extends State<MainScreen> {
     await _try(
       () => state.createFile(
         name,
-        kindOfFile(name) == FileKind.model
-            ? 'par:\n\nvar:\n\nobj:\n\ncon:\n'
-            : _template(name),
+        kindOfFile(name) == FileKind.model ? _emptyModel : _template(name),
       ),
     );
   }
+
+  static const _emptyModel = 'par:\n\nvar:\n\nobj:\n\ncon:\n';
 
   String _template(String name) => kindOfFile(name) == FileKind.xls
       ? 'source\nfile < ${state.excelFiles.firstOrNull ?? 'daten.xlsx'} >\n\ninput\n\noutput\n'
@@ -305,7 +481,7 @@ class MainScreenState extends State<MainScreen> {
     final d = state.currentBook == null ? state.current : null;
     final book = _book;
     final project = state.directory != null;
-    final system = widget.system;
+    final system = widget.system, web = state.store != null;
     void edit(void Function(Document) f) {
       if (d != null) f(d);
     }
@@ -319,16 +495,21 @@ class MainScreenState extends State<MainScreen> {
         s('menu.file'),
         [
           [
-            Command(
-              s('project.openFolder'),
-              _openFolder,
-              _key(LogicalKeyboardKey.keyO),
-            ),
-            Command(
-              s('project.openModel'),
-              _openModel,
-              _key(LogicalKeyboardKey.keyO, shift: true),
-            ),
+            if (web) ...[
+              Command(s('web.open'), _openFiles, _key(LogicalKeyboardKey.keyO)),
+              Command(s('web.new'), _newProject),
+            ] else ...[
+              Command(
+                s('project.openFolder'),
+                _openFolder,
+                _key(LogicalKeyboardKey.keyO),
+              ),
+              Command(
+                s('project.openModel'),
+                _openModel,
+                _key(LogicalKeyboardKey.keyO, shift: true),
+              ),
+            ],
             if (_recentMenu() case final m when m.isNotEmpty)
               Command.menu(s('project.recent'), m),
             Command(
@@ -354,9 +535,10 @@ class MainScreenState extends State<MainScreen> {
               _key(LogicalKeyboardKey.keyP),
             ),
           ],
+          if (web) ...[_storeCommands, _deleteCommands],
           if (system != null)
             [Command(s('window.new'), () => _try(system.newWindow))],
-          if (!_mac) [_settings],
+          if (!_systemMenu) [_settings],
         ],
       ),
       (
@@ -435,14 +617,14 @@ class MainScreenState extends State<MainScreen> {
           [
             Command(
               s('solve'),
-              state.model == null || state.running ? null : state.solve,
+              state.model == null || state.running ? null : _solve,
               const SingleActivator(LogicalKeyboardKey.f5),
             ),
             Command(
               s('check'),
               state.model == null || state.running
                   ? null
-                  : () => state.solve(checkOnly: true),
+                  : () => _solve(checkOnly: true),
               const SingleActivator(LogicalKeyboardKey.f7),
             ),
             Command(
@@ -459,7 +641,8 @@ class MainScreenState extends State<MainScreen> {
         s('menu.help'),
         [
           if (system != null) [Command(s('manual'), () => _try(_openManual))],
-          if (!_mac) [Command(s('about'), () => showAbout(context, state))],
+          if (!_systemMenu)
+            [Command(s('about'), () => showAbout(context, state))],
         ],
       ),
     ];
@@ -510,9 +693,10 @@ class MainScreenState extends State<MainScreen> {
       for (final (_, groups) in menus)
         for (final c in groups.expand((g) => g))
           if (c.action != null)
-            for (final k in [if (!_mac) ?c.shortcut, ...c.more]) k: c.action!,
+            for (final k in [if (!_systemMenu) ?c.shortcut, ...c.more])
+              k: c.action!,
     };
-    if (_mac) {
+    if (_systemMenu) {
       return PlatformMenuBar(
         menus: [
           PlatformMenu(
@@ -556,7 +740,10 @@ class MainScreenState extends State<MainScreen> {
               ],
             ),
         ],
-        child: CallbackShortcuts(bindings: keys, child: child),
+        child: CallbackShortcuts(
+          bindings: keys,
+          child: Focus(autofocus: true, child: child),
+        ),
       );
     }
     return CallbackShortcuts(
@@ -588,7 +775,8 @@ class MainScreenState extends State<MainScreen> {
               ),
             ],
           ),
-          Expanded(child: child),
+          // the keys work from the start, in the browser F5 would load the page again
+          Expanded(child: Focus(autofocus: true, child: child)),
         ],
       ),
     );
@@ -660,10 +848,13 @@ class MainScreenState extends State<MainScreen> {
 
   /// entries of "…" in the toolbar
   List<List<Command>> _more() {
-    final system = widget.system;
+    final system = widget.system, web = state.store != null;
     return [
       [
-        Command(s('project.openFolder'), _openFolder),
+        if (web)
+          Command(s('web.new'), _newProject)
+        else
+          Command(s('project.openFolder'), _openFolder),
         if (_recentMenu() case final m when m.isNotEmpty)
           Command.menu(s('project.recent'), m),
         Command(
@@ -673,12 +864,13 @@ class MainScreenState extends State<MainScreen> {
         if (system != null)
           Command(s('window.new'), () => _try(system.newWindow)),
       ],
+      if (web) ...[_storeCommands, _deleteCommands],
       [
         Command(
           s('check'),
           state.model == null || state.running
               ? null
-              : () => state.solve(checkOnly: true),
+              : () => _solve(checkOnly: true),
         ),
         if (system?.openShell case final Future<void> Function() shell)
           Command('CmplShell', () => _try(shell)),
@@ -739,7 +931,11 @@ class MainScreenState extends State<MainScreen> {
                       enabled: false,
                       height: 30,
                       child: Text(
-                        s('recent.projects').toUpperCase(),
+                        s(
+                          state.store == null
+                              ? 'recent.projects'
+                              : 'web.projects',
+                        ).toUpperCase(),
                         style: Ui.sectionLabel,
                       ),
                     ),
@@ -779,7 +975,11 @@ class MainScreenState extends State<MainScreen> {
             ),
             separator,
             tool(Icons.note_add_outlined, s('file.newShort'), _newFile),
-            tool(Icons.folder_open_outlined, s('open'), _openModel),
+            tool(
+              Icons.folder_open_outlined,
+              s('open'),
+              state.store == null ? _openModel : _openFiles,
+            ),
             tool(
               Icons.save_outlined,
               s('file.save'),
@@ -822,7 +1022,7 @@ class MainScreenState extends State<MainScreen> {
               )
             else
               FilledButton.icon(
-                onPressed: state.model == null ? null : state.solve,
+                onPressed: state.model == null ? null : _solve,
                 icon: const Icon(Icons.play_arrow, size: 18),
                 label: Text(s('solve')),
               ),
@@ -966,7 +1166,7 @@ class MainScreenState extends State<MainScreen> {
 
   Widget _welcome() => Center(
     child: SizedBox(
-      width: 420,
+      width: 460,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -982,20 +1182,38 @@ class MainScreenState extends State<MainScreen> {
             ],
           ),
           const SizedBox(height: 6),
-          Text(s('welcome'), style: TextStyle(color: Ui.textSecondary)),
+          Text(
+            s(state.store == null ? 'welcome' : 'web.welcome'),
+            style: TextStyle(color: Ui.textSecondary),
+          ),
           const SizedBox(height: 18),
           Row(
             spacing: 10,
-            children: [
-              FilledButton(
-                onPressed: _openFolder,
-                child: Text(s('project.openFolder')),
-              ),
-              OutlinedButton(
-                onPressed: _openModel,
-                child: Text(s('project.openModel')),
-              ),
-            ],
+            children: state.store != null
+                ? [
+                    FilledButton(
+                      onPressed: _openFiles,
+                      child: Text(s('web.open')),
+                    ),
+                    OutlinedButton(
+                      onPressed: _newProject,
+                      child: Text(s('web.new')),
+                    ),
+                    OutlinedButton(
+                      onPressed: _openExample,
+                      child: Text(s('web.example')),
+                    ),
+                  ]
+                : [
+                    FilledButton(
+                      onPressed: _openFolder,
+                      child: Text(s('project.openFolder')),
+                    ),
+                    OutlinedButton(
+                      onPressed: _openModel,
+                      child: Text(s('project.openModel')),
+                    ),
+                  ],
           ),
           const SizedBox(height: 22),
           if (state.recentFiles.isNotEmpty) ...[
@@ -1006,10 +1224,19 @@ class MainScreenState extends State<MainScreen> {
             const SizedBox(height: 14),
           ],
           if (state.recent.isNotEmpty) ...[
-            Text(s('recent.projects').toUpperCase(), style: Ui.sectionLabel),
+            Text(
+              s(
+                state.store == null ? 'recent.projects' : 'web.projects',
+              ).toUpperCase(),
+              style: Ui.sectionLabel,
+            ),
             const SizedBox(height: 4),
             for (final r in state.recent.take(6))
-              _recent(p.basename(r), p.dirname(r), () => _openRecent(r)),
+              _recent(
+                p.basename(r),
+                state.store == null ? p.dirname(r) : '',
+                () => _openRecent(r),
+              ),
           ],
         ],
       ),

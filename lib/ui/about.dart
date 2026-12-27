@@ -3,7 +3,12 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 
 Future<void> showAbout(BuildContext context, AppState state) async {
-  final cmpl = await state.backend.version();
+  String? cmpl;
+  try {
+    cmpl = await state.backend.version();
+  } catch (_) {
+    // no connection to the server
+  }
   if (!context.mounted) return;
   await showDialog<void>(
     context: context,
@@ -22,7 +27,7 @@ Future<void> showAbout(BuildContext context, AppState state) async {
         width: 420,
         child: SelectableText(
           '${state.strings('about.text')}\n\n'
-          '${cmpl == null ? '' : '${state.strings('about.cmpl', {'version': cmpl})}\n\n'}'
+          '${cmpl == null ? '' : '${state.strings(state.onServer ? 'about.serverCmpl' : 'about.cmpl', {'version': cmpl})}\n\n'}'
           'www.coliop.org\n\n'
           'Cmpl, Coliop, pyCmpl, jCmpl, CmplServer: Mike Steglich\n'
           'CMPL: Thomas Schleiff, Mike Steglich\n\n'

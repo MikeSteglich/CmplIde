@@ -1,0 +1,14 @@
+# Transportproblem: Werke beliefern Lager
+%S set < Berlin Hamburg Leipzig >
+%D set < Nord Ost Süd West >
+
+# Angebot und Bedarf
+%a[S] < 35 50 40 >
+%b[D] < 45 20 30 30 >
+
+# Transportkosten je Einheit
+%c[S,D] <
+   8   6  10   9
+   9  12  13   7
+  14   9  16   5
+>

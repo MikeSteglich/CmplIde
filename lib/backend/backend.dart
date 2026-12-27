@@ -1,5 +1,5 @@
-/// Computing of the app - local (cmpl as child process, everything over stdin and stdout). The REST server follows
-/// as second implementation.
+/// Computing of the app: local (cmpl as child process, everything over stdin and stdout) or on a CMPL server
+/// (backend_remote.dart).
 library;
 
 import '../model/cmpl_result.dart';

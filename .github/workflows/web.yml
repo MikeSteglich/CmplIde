@@ -1,0 +1,62 @@
+# Web version of Cmpl Studio, for pushes with one of these texts in the message of the last commit:
+#   [build web]   builds it with tool/buildWeb.sh and keeps it as artifact for 14 days
+#   [build wasm]  builds the library for Excel data as WebAssembly and commits web/xlsdata.js and web/xlsdata.wasm -
+#                 after a change of native/CMakeLists.txt
+name: Web
+on:
+  push:
+    branches-ignore: [main, old]
+
+permissions:
+  contents: read
+
+jobs:
+  wasm:
+    if: contains(github.event.head_commit.message, '[build wasm]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Emscripten
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install 4.0.15
+          "$RUNNER_TEMP/emsdk/emsdk" activate 4.0.15
+      - name: Library
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          tool/buildWasm.sh
+          ls -l web
+          node -e "
+            require('./web/xlsdata.js')().then(m => {
+              const text = m.stringToNewUTF8('source\nfile < a.xlsx >\ninput\nS set < A1:A3 >\n');
+              const plan = m.UTF8ToString(m._xd_plan(text));
+              console.log(plan);
+              if (!plan.startsWith('OK')) process.exit(1);
+            })"
+      - name: Commit
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add web/xlsdata.js web/xlsdata.wasm
+          git diff --cached --quiet || { git commit -m 'Library for Excel data as WebAssembly'; git push; }
+
+  web:
+    if: contains(github.event.head_commit.message, '[build web]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.4
+          cache: true
+      - run: tool/buildWeb.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Web
+          path: build/web
+          retention-days: 14

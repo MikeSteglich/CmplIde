@@ -1,10 +1,10 @@
-/// Files of a project folder. In the browser there is no folder; a store for it follows with the web version.
+/// Files of a project: a folder of the computer, in the browser the store of the browser.
 library;
 
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'files_stub.dart' if (dart.library.io) 'files_io.dart' as impl;
+import 'files_io.dart' if (dart.library.js_interop) 'files_web.dart' as impl;
 
 /// Text of a file with what is needed to write it back the way it was.
 class FileText {
@@ -68,6 +68,20 @@ abstract class ProjectFiles {
 
   /// last change, to notice changes by other programs
   Future<DateTime?> modified(String dir, String name);
+}
+
+/// Projects kept by the app itself, in the browser.
+abstract class ProjectStore {
+  Future<List<String>> projects();
+
+  /// new project with [files], returns its folder; the name gets a number if there is one like it
+  Future<String> create(String name, Map<String, List<int>> files);
+
+  /// all files with their path in the project
+  Future<Map<String, Uint8List>> all(String dir);
+
+  /// deletes the file [name], without it the whole project
+  Future<void> delete(String dir, [String? name]);
 }
 
 ProjectFiles createFiles() => impl.createFiles();
