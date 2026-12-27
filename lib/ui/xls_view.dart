@@ -11,7 +11,6 @@ import '../model/cmpl_data.dart';
 import '../model/cmpl_model.dart';
 import '../xls/workbook.dart';
 import '../xls/xlsdata.dart';
-import 'dialogs.dart';
 import 'sheet_view.dart';
 import 'theme.dart';
 
@@ -22,6 +21,29 @@ class XlsView extends StatefulWidget {
 
   @override
   State<XlsView> createState() => _XlsViewState();
+}
+
+/// Element of the XlsData file that is being added or changed.
+class _Draft {
+  final bool input;
+  final int? line; // null: a new one
+  final String? before; // text of this line
+  final String percent;
+  final name = TextEditingController(), cells = TextEditingController();
+  final nameFocus = FocusNode(), cellsFocus = FocusNode();
+  WorkbookFile? book;
+  String? error;
+  _Draft(this.input, this.percent, [this.line, this.before]);
+
+  bool get complete =>
+      name.text.trim().isNotEmpty && cells.text.trim().isNotEmpty;
+
+  void dispose() {
+    name.dispose();
+    cells.dispose();
+    nameFocus.dispose();
+    cellsFocus.dispose();
+  }
 }
 
 class _XlsViewState extends State<XlsView> {
@@ -35,6 +57,7 @@ class _XlsViewState extends State<XlsView> {
 
   XlsDataLib? _lib;
   int? _line; // of the chosen range in the text
+  _Draft? _draft;
   String? _wanted; // Excel file that is being read
   Object? _bookError;
 
@@ -47,6 +70,13 @@ class _XlsViewState extends State<XlsView> {
     state.lib.then((l) {
       if (mounted) setState(() => _lib = l);
     });
+  }
+
+  @override
+  void dispose() {
+    _draft?.book?.pick = null; // its view goes, too
+    _draft?.dispose();
+    super.dispose();
   }
 
   WorkbookFile? _book() {
@@ -83,10 +113,13 @@ class _XlsViewState extends State<XlsView> {
     book?.workbook.addStep(d.editor.undo, d.editor.redo);
   }
 
-  void _replaceLine(int line, String text, WorkbookFile? book) {
+  TextEdit _replaced(int line, String text) {
     final start = _offset(line - 1);
-    _edit(TextEdit(start, start + _lines[line - 1].length, text), book);
+    return TextEdit(start, start + _lines[line - 1].length, text);
   }
+
+  void _replaceLine(int line, String text, WorkbookFile? book) =>
+      _edit(_replaced(line, text), book);
 
   /// new entries and sections are written as those of the file, in a new one without % and @
   bool _has(String c) => _lines.any((l) => l.trimLeft().startsWith(c));
@@ -97,26 +130,22 @@ class _XlsViewState extends State<XlsView> {
       : '';
 
   /// new line [text] at the end of the section [name]
-  void _append(String name, String text, WorkbookFile? book) {
+  TextEdit _appended(String name, String text) {
     final lines = _lines;
     var at = lines.indexWhere((l) => startsSection(l, name));
     if (at < 0) {
       final end = d.text.length;
-      _edit(
-        TextEdit(
-          end,
-          end,
-          '${d.text.endsWith('\n') ? '' : '\n'}\n${_has('@') ? '@' : ''}$name\n$text\n',
-        ),
-        book,
+      return TextEdit(
+        end,
+        end,
+        '${d.text.endsWith('\n') ? '' : '\n'}\n${_has('@') ? '@' : ''}$name\n$text\n',
       );
-      return;
     }
     for (var i = at + 1; i < lines.length && !startsSection(lines[i]); i++) {
       if (lines[i].trim().isNotEmpty) at = i;
     }
     final end = _offset(at) + lines[at].length;
-    _edit(TextEdit(end, end, '\n$text'), book);
+    return TextEdit(end, end, '\n$text');
   }
 
   /// marked cells as they are written in the XlsData file, null without a selection
@@ -127,18 +156,104 @@ class _XlsViewState extends State<XlsView> {
     return reference(a, b, book!.workbook.sheetName(sheet));
   }
 
-  Future<void> _add(bool input, XlsDataPlan? plan, WorkbookFile? book) async {
-    final s = state.strings;
-    final v = await askValues(
-      context,
-      s,
-      '${s('xls.add')}: ${s(input ? 'xls.input' : 'xls.output')}',
-      [s('xls.addHint'), s('xls.range')],
-      initial: ['', _marked(plan, book) ?? ''],
+  /// Opens the fields for a new element or for that of [line]. Meanwhile the mouse chooses the cells in the sheet.
+  void _start(_Draft draft, XlsDataPlan? plan, WorkbookFile? book) {
+    _finish();
+    setState(() => _draft = draft);
+    _connect(draft, plan, book);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _draft == draft) {
+        (draft.line == null ? draft.nameFocus : draft.cellsFocus)
+            .requestFocus();
+      }
+    });
+  }
+
+  String _sheetOf(XlsDataPlan? plan, WorkbookFile book) =>
+      book.workbook.sheetName(plan?.sheet ?? '');
+
+  void _connect(_Draft draft, XlsDataPlan? plan, WorkbookFile? book) {
+    draft.book?.setPick(null);
+    draft.book = book;
+    if (book == null) return;
+    final sheet = _sheetOf(plan, book);
+    final now = parseReference(draft.cells.text, sheet);
+    book.setPick(
+      RangePick(
+        from: now?.$1,
+        to: now?.$2,
+        onPick: (a, b) => setState(() {
+          final text = reference(a, b, sheet);
+          draft.cells.value = TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length),
+          );
+          draft.error = null;
+        }),
+        onDone: () =>
+            (draft.name.text.trim().isEmpty
+                    ? draft.nameFocus
+                    : draft.cellsFocus)
+                .requestFocus(),
+      ),
     );
-    if (v == null || !mounted) return;
-    final name = v[0].startsWith('%') ? v[0].substring(1) : v[0];
-    _append(input ? 'input' : 'output', '$_percent$name < ${v[1]} >', book);
+  }
+
+  void _finish() {
+    final draft = _draft;
+    if (draft == null) return;
+    setState(() => _draft = null);
+    draft.book?.setPick(null);
+    WidgetsBinding.instance.addPostFrameCallback((_) => draft.dispose());
+  }
+
+  void _add(bool input, XlsDataPlan? plan, WorkbookFile? book) {
+    final draft = _Draft(input, _percent);
+    // several marked cells are most likely meant
+    if (book != null && book.cell != book.end) {
+      draft.cells.text = _marked(plan, book) ?? '';
+    }
+    _start(draft, plan, book);
+  }
+
+  /// Takes over the fields. An element that cannot be read stays open with the reason.
+  void _apply(_Draft draft, XlsDataPlan? plan, WorkbookFile? book) {
+    if (!draft.complete) return;
+    final name = draft.name.text.trim(), cells = draft.cells.text.trim();
+    final sheet = book == null
+        ? null
+        : parseReference(cells, _sheetOf(plan, book))?.$1.$1;
+    if (sheet != null && !book!.workbook.sheets.contains(sheet)) {
+      setState(
+        () => draft.error = state.strings('xls.noSheet', {'sheet': sheet}),
+      );
+      return;
+    }
+    final text =
+        '${draft.percent}${name.startsWith('%') ? name.substring(1) : name} < $cells >';
+    final edit = draft.line == null
+        ? _appended(draft.input ? 'input' : 'output', text)
+        : _replaced(draft.line!, text);
+    final after = d.text.replaceRange(edit.start, edit.end, edit.text);
+    final line =
+        '\n'
+            .allMatches(
+              after.substring(0, edit.start + edit.text.trimRight().length),
+            )
+            .length +
+        1;
+    try {
+      XlsDataPlan.read(_lib!, after);
+    } on XlsDataException catch (e) {
+      // other elements may have been wrong before
+      if (plan != null || e.line == line) {
+        setState(() => draft.error = _text(e));
+        return;
+      }
+    }
+    _finish();
+    _edit(edit, book);
+    setState(() => _line = line);
   }
 
   /// file or sheet in the section @source
@@ -146,7 +261,7 @@ class _XlsViewState extends State<XlsView> {
     final lines = _lines, old = RegExp('^\\s*(%?)$key\\s*<');
     final line = lines.lastIndexWhere(old.hasMatch);
     line < 0
-        ? _append('source', '$_percent$key < $name >', book)
+        ? _edit(_appended('source', '$_percent$key < $name >'), book)
         : _replaceLine(
             line + 1,
             '${old.firstMatch(lines[line])![1]}$key < $name >',
@@ -196,6 +311,19 @@ class _XlsViewState extends State<XlsView> {
     }
     final book = _book();
     if (book != null && plan != null) _follow(book, plan);
+    if (_draft case final draft?) {
+      final stale =
+          draft.line != null &&
+          (plan == null ||
+              _lines.elementAtOrNull(draft.line! - 1) != draft.before);
+      if (stale || draft.book != book) {
+        final p = plan;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || _draft != draft) return;
+          stale ? _finish() : _connect(draft, p, book);
+        });
+      }
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -317,8 +445,14 @@ class _XlsViewState extends State<XlsView> {
                 ],
               ),
             ),
+            if (_draft case final draft?
+                when draft.line == null && draft.input == input)
+              _fields(draft, plan, book),
             for (final r in plan?.ranges ?? const <CellRange>[])
-              if (r.input == input) _item(r, plan!, book),
+              if (r.input == input)
+                _draft != null && _draft!.line == r.line
+                    ? _fields(_draft!, plan, book)
+                    : _item(r, plan!, book),
           ],
         ],
       ),
@@ -375,6 +509,118 @@ class _XlsViewState extends State<XlsView> {
     padding: EdgeInsets.zero,
     constraints: const BoxConstraints.tightFor(width: 28, height: 28),
   );
+
+  Widget _fields(_Draft draft, XlsDataPlan? plan, WorkbookFile? book) {
+    final s = state.strings;
+    final mac = defaultTargetPlatform == TargetPlatform.macOS;
+    const key = LogicalKeyboardKey.keyZ;
+    void apply() => _apply(draft, plan, book);
+    Widget field(
+      String label,
+      TextEditingController c,
+      FocusNode focus,
+      ValueChanged<String> onChanged,
+      VoidCallback onDone, {
+      Key? key,
+    }) => Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: TextField(
+        key: key,
+        controller: c,
+        focusNode: focus,
+        onChanged: onChanged,
+        onEditingComplete: onDone,
+        // the field keeps the focus while the mouse chooses the cells
+        onTapOutside: (_) {},
+        style: TextStyle(fontSize: 12, fontFamily: Ui.monospace),
+        decoration: InputDecoration(
+          labelText: label,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 8,
+            vertical: 10,
+          ),
+        ),
+      ),
+    );
+    return CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): _finish},
+      // undo in the fields, not in the file
+      child: Shortcuts(
+        shortcuts: {
+          SingleActivator(key, meta: mac, control: !mac): const UndoTextIntent(
+            SelectionChangedCause.keyboard,
+          ),
+          SingleActivator(key, meta: mac, control: !mac, shift: true):
+              const RedoTextIntent(SelectionChangedCause.keyboard),
+        },
+        child: Container(
+          margin: const EdgeInsets.only(top: 4),
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+          decoration: BoxDecoration(
+            color: Ui.surface,
+            border: Border.all(color: Ui.accent, width: 1.5),
+            borderRadius: BorderRadius.circular(Ui.radius),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              field(
+                s('xls.name'),
+                draft.name,
+                draft.nameFocus,
+                (_) => setState(() => draft.error = null),
+                () =>
+                    draft.complete ? apply() : draft.cellsFocus.requestFocus(),
+                key: const ValueKey('xls.name'),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Text(s('xls.addHint'), style: Ui.small),
+              ),
+              field(
+                s('xls.range'),
+                draft.cells,
+                draft.cellsFocus,
+                (text) {
+                  setState(() => draft.error = null);
+                  final pick = book?.pick;
+                  if (pick == null) return;
+                  final now = parseReference(text, _sheetOf(plan, book!));
+                  pick.from = now?.$1;
+                  pick.to = now?.$2;
+                  book.setPick(pick);
+                },
+                () => draft.complete ? apply() : draft.nameFocus.requestFocus(),
+                key: const ValueKey('xls.cells'),
+              ),
+              if (book != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(s('xls.pick'), style: Ui.small),
+                ),
+              if (draft.error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(draft.error!, style: TextStyle(color: Ui.error)),
+                ),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(onPressed: _finish, child: Text(s('cancel'))),
+                  const SizedBox(width: 6),
+                  FilledButton(
+                    onPressed: draft.complete ? apply : null,
+                    child: Text(s('ok')),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _item(CellRange r, XlsDataPlan plan, WorkbookFile? book) {
     final s = state.strings;
@@ -464,6 +710,22 @@ class _XlsViewState extends State<XlsView> {
                                     ),
                                   ),
                                 ),
+                        ),
+                      ),
+                      _small(
+                        Icons.edit_outlined,
+                        s('xls.edit'),
+                        () => _start(
+                          _Draft(
+                              r.input,
+                              parts?[1] ?? '',
+                              r.line,
+                              _lines[r.line - 1],
+                            )
+                            ..name.text = name
+                            ..cells.text = cells,
+                          plan,
+                          book,
                         ),
                       ),
                       _small(Icons.delete_outline, s('xls.remove'), () {

@@ -13,6 +13,8 @@ import 'package:cmpl_ide/ui/sidebar.dart';
 import 'package:cmpl_ide/ui/studio_app.dart';
 import 'package:cmpl_ide/ui/theme.dart';
 import 'package:cmpl_ide/xls/workbook.dart';
+import 'package:cmpl_ide/xls/xlsdata.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -689,6 +691,117 @@ void main() {
     skip: home == null,
     variant: TargetPlatformVariant.only(TargetPlatform.macOS),
   );
+
+  testWidgets('cells of an XlsData element with the mouse', (t) async {
+    File('test/data/excel/sheets.xlsx').copySync('${dir.path}/sheets.xlsx');
+    final text = File('test/data/excel/transport.xdat')
+        .readAsStringSync()
+        .replaceAll('\r\n', '\n')
+        .replaceFirst('transport.xlsx', 'sheets.xlsx');
+    File('${dir.path}/sheets.xdat').writeAsStringSync(text);
+    await start(t);
+    await t.runAsync(() => state.open('sheets.xdat'));
+    await until(t, () => state.workbooks.isNotEmpty);
+    final book = state.workbooks['sheets.xlsx']!, d = state.current!;
+    final name = find.byKey(const ValueKey('xls.name'));
+    final cells = find.byKey(const ValueKey('xls.cells'));
+    String value(Finder f) => t.widget<TextField>(f).controller!.text;
+    Finder cell(String text) =>
+        find.descendant(of: find.byType(SheetView), matching: find.text(text));
+    Future<void> drag(Offset from, Offset to) async {
+      final g = await t.startGesture(from, kind: PointerDeviceKind.mouse);
+      await t.pump();
+      await g.moveTo(Offset.lerp(from, to, 0.5)!);
+      await t.pump();
+      await g.moveTo(to);
+      await t.pump();
+      await g.up();
+      await g.removePointer();
+      await t.pumpAndSettle();
+    }
+
+    book.select(('Transport', 1, 1));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Bereich hinzufügen').first);
+    await t.pumpAndSettle();
+    expect((value(name), value(cells)), ('', ''));
+    final s1 = t.getCenter(cell('S1').first),
+        s3 = t.getCenter(cell('S3').first);
+    await drag(s1, s3);
+    final a = value(cells);
+    expect(parseReference(a, 'Transport'), isNotNull);
+    expect(a, matches(RegExp(r'^[A-Z]\d+:[A-Z]\d+$')));
+    expect(book.cell, ('Transport', 1, 1), reason: 'selection stays');
+    await drag(s3, s1);
+    expect(value(cells), a, reason: 'backwards');
+    await shot(t, '19-pick');
+
+    // cells of another sheet
+    await t.tap(cell('Variante 2'));
+    await t.pumpAndSettle();
+    await drag(s1, s3);
+    expect(value(cells), "'Variante 2'!$a");
+    await t.enterText(name, 'T set');
+    await t.pumpAndSettle();
+    await t.enterText(cells, 'Quatsch!A1');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    expect(find.textContaining('Das Blatt Quatsch'), findsOneWidget);
+    await t.enterText(cells, 'A1:');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    expect((name, d.text), (name, text), reason: 'unreadable');
+    await drag(s1, s3);
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+    expect(name, findsNothing);
+    expect(book.pick, isNull);
+    final line = d.text.split('\n').firstWhere((l) => l.contains('T set'));
+    expect(line.trim(), endsWith("T set < 'Variante 2'!$a >"));
+    expect(
+      XlsDataPlan.read(await state.lib, d.text).ranges.map((r) => r.sheet),
+      contains('Variante 2'),
+    );
+
+    // change it, then cancel another change
+    await t.tap(find.byTooltip('Bereich ändern'));
+    await t.pumpAndSettle();
+    expect(value(name), 'T set');
+    await t.tapAt(s1);
+    await t.pumpAndSettle();
+    final one = value(cells);
+    expect(one, "'Variante 2'!${a.split(':').first}");
+    await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await t.tapAt(s3);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await t.pumpAndSettle();
+    expect(value(cells), "'Variante 2'!$a");
+    await t.tapAt(s1);
+    await t.pumpAndSettle();
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    expect(d.text, contains('T set < $one >'));
+    final before = d.text;
+    await t.tap(find.byTooltip('Bereich ändern'));
+    await t.pumpAndSettle();
+    await t.tapAt(s3);
+    await t.pumpAndSettle();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect((name, d.text, book.pick), (name, before, null));
+    expect(name, findsNothing);
+
+    // open fields do not survive undoing their element
+    await t.tap(find.byTooltip('Bereich ändern'));
+    await t.pumpAndSettle();
+    book.undo();
+    await t.pumpAndSettle();
+    expect(name, findsNothing);
+    book.undo();
+    await t.pumpAndSettle();
+    expect((d.text, book.pick), (text, null));
+    await finish(t);
+  });
 
   testWidgets('sheet of the XlsData file', (t) async {
     File('test/data/excel/sheets.xlsx').copySync('${dir.path}/sheets.xlsx');

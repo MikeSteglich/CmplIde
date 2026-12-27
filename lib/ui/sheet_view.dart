@@ -53,6 +53,7 @@ class SheetViewState extends State<SheetView> {
   final _focus = FocusNode();
   final _vertical = ScrollController(), _horizontal = ScrollController();
   bool _editing = false, _dragging = false;
+  RangePick? _pick; // the one of the last build
   CellKey? _refFrom, _refTo; // reference the mouse inserts into the formula
   int _refStart = 0, _refStop = 0;
   (CellKey, DateTime)? _lastDown;
@@ -106,6 +107,15 @@ class SheetViewState extends State<SheetView> {
   /// changed outside: solution, undo, choice of a range
   void _changed() {
     if (!mounted) return;
+    if (_pick != _file.pick) {
+      _pick = _file.pick;
+      // the click that begins the choice ends an input as another cell does
+      if (_pick != null && _editing) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) commit(move: false);
+        });
+      }
+    }
     setState(() {
       if (_reveal != _file.reveal) {
         _reveal = _file.reveal;
@@ -312,7 +322,27 @@ class SheetViewState extends State<SheetView> {
 
   //*********** mouse ************
 
+  void _choose(CellKey from, CellKey to) {
+    final p = _file.pick!;
+    setState(() {
+      p.from = from;
+      p.to = to;
+    });
+    p.onPick(from, to);
+    _scrollTo(to);
+  }
+
+  void _up() {
+    if (_dragging && !_editing) _file.pick?.onDone();
+    _dragging = false;
+  }
+
   void _down(CellKey k) {
+    if (_file.pick case final p? when !_editing) {
+      _dragging = true;
+      final extend = HardwareKeyboard.instance.isShiftPressed;
+      return _choose(extend && p.from?.$1 == k.$1 ? p.from! : k, k);
+    }
     final now = DateTime.now(), last = _lastDown;
     _lastDown = (k, now);
     if (_editing) {
@@ -337,6 +367,10 @@ class SheetViewState extends State<SheetView> {
   }
 
   void _over(CellKey k) {
+    if (_file.pick case final p? when !_editing) {
+      if (_dragging && p.from != null && k != p.to) _choose(p.from!, k);
+      return;
+    }
     if (!_dragging || k == (_editing ? _refTo : _file.end)) return;
     _editing ? _insertReference(k) : _select(k, extend: true);
   }
@@ -436,14 +470,14 @@ class SheetViewState extends State<SheetView> {
   double _width(int c) => _layout.width(c) * _character;
   double _height(int r) => _layout.height(r) * _point;
 
-  void _scrollTo() {
-    final k = _file.end;
+  void _scrollTo([CellKey? to]) {
+    final k = to ?? _file.end;
     if (mounted && k == null) {
       if (_vertical.hasClients) _vertical.jumpTo(0);
       if (_horizontal.hasClients) _horizontal.jumpTo(0);
     }
     if (!mounted || k == null || k.$1 != _sheet) return;
-    void to(ScrollController c, double start, double size, double fixed) {
+    void show(ScrollController c, double start, double size, double fixed) {
       if (!c.hasClients) return;
       final view = c.position.viewportDimension - fixed;
       final target = start < c.offset
@@ -459,12 +493,12 @@ class SheetViewState extends State<SheetView> {
     final l = _layout;
     var y = (k.$2 - 1) * l.rowHeight;
     l.rows.forEach((r, h) => r < k.$2 ? y += h - l.rowHeight : null);
-    to(_vertical, y * _point, _height(k.$2), _headerHeight);
+    show(_vertical, y * _point, _height(k.$2), _headerHeight);
     var x = 0.0;
     for (var c = 1; c < k.$3; c++) {
       x += _width(c);
     }
-    to(_horizontal, x, _width(k.$3), _headerWidth);
+    show(_horizontal, x, _width(k.$3), _headerWidth);
   }
 
   @override
@@ -481,9 +515,14 @@ class SheetViewState extends State<SheetView> {
       const Divider(),
       Expanded(
         child: Listener(
-          onPointerUp: (_) => _dragging = false,
-          onPointerCancel: (_) => _dragging = false,
-          child: _table(),
+          onPointerUp: (_) => _up(),
+          onPointerCancel: (_) => _up(),
+          child: _file.pick == null
+              ? _table()
+              : MouseRegion(
+                  cursor: SystemMouseCursors.precise,
+                  child: _table(),
+                ),
         ),
       ),
       const Divider(),
@@ -817,6 +856,18 @@ class SheetViewState extends State<SheetView> {
     );
   }
 
+  /// belongs to the cells chosen for a field outside
+  bool _picked(CellKey k, int row2, int col2) {
+    final a = _file.pick?.from, b = _file.pick?.to;
+    return a != null &&
+        b != null &&
+        a.$1 == k.$1 &&
+        k.$2 <= max(a.$2, b.$2) &&
+        row2 >= min(a.$2, b.$2) &&
+        k.$3 <= max(a.$3, b.$3) &&
+        col2 >= min(a.$3, b.$3);
+  }
+
   Widget _cellBox(CellKey k, Merge? merge, List<SheetRange> ranges) {
     final l = _layout, f = _book.format(k);
     final row2 = merge?.row2 ?? k.$2, col2 = merge?.col2 ?? k.$3;
@@ -825,6 +876,9 @@ class SheetViewState extends State<SheetView> {
     // the outline of a range stays visible in cells with their own colour
     BorderSide side(bool edge) =>
         edge ? BorderSide(color: r!.color, width: 1.5) : BorderSide.none;
+    final a = _file.pick?.from, b = _file.pick?.to;
+    BorderSide picked(bool edge) =>
+        edge ? BorderSide(color: Ui.ok, width: 2) : BorderSide.none;
     final next = l.format(k.$2, col2 + 1), below = l.format(row2 + 1, k.$3);
     // text continuing over the edge hides the line there
     final from = merge != null ? 0 : _origin(k);
@@ -844,7 +898,17 @@ class SheetViewState extends State<SheetView> {
           decoration: BoxDecoration(
             color: _book.isError(k) ? Ui.errorLight : fill ?? r?.fill,
           ),
-          foregroundDecoration: k == _cell
+          foregroundDecoration: _picked(k, row2, col2)
+              ? BoxDecoration(
+                  color: Ui.ok.withValues(alpha: 0.18),
+                  border: Border(
+                    top: picked(k.$2 <= min(a!.$2, b!.$2)),
+                    bottom: picked(row2 >= max(a.$2, b.$2)),
+                    left: picked(k.$3 <= min(a.$3, b.$3)),
+                    right: picked(col2 >= max(a.$3, b.$3)),
+                  ),
+                )
+              : k == _cell
               ? BoxDecoration(border: Border.all(color: Ui.accent, width: 2))
               : _editing && _refFrom != null && _within(k, _refFrom, _refTo)
               ? BoxDecoration(border: Border.all(color: _reference, width: 2))

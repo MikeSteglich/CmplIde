@@ -428,4 +428,21 @@ String reference(CellKey a, CellKey b, String from) {
   return '$sheet$cell${cell == end ? '' : ':$end'}';
 }
 
+/// Cells of a reference as [reference] writes it, null for other texts. [from] is the sheet without a name.
+(CellKey, CellKey)? parseReference(String text, String from) {
+  final m = RegExp(
+    r"^(?:(?:'((?:[^']|'')+)'|([^'!]+))!)?\$?([A-Za-z]{1,3})\$?(\d{1,7})(?::\$?([A-Za-z]{1,3})\$?(\d{1,7}))?$",
+  ).firstMatch(text.trim());
+  if (m == null) return null;
+  final sheet = m[1]?.replaceAll("''", "'") ?? m[2]?.trim() ?? from;
+  CellKey? key(String col, String row) {
+    final c = col.toUpperCase().codeUnits.fold(0, (n, u) => n * 26 + u - 64);
+    final r = int.parse(row);
+    return r < 1 || r > 1048576 || c > 16384 ? null : (sheet, r, c);
+  }
+
+  final a = key(m[3]!, m[4]!), b = m[5] == null ? a : key(m[5]!, m[6]!);
+  return a == null || b == null ? null : (a, b);
+}
+
 String cellName(CellKey k) => '${k.$1}!${columnName(k.$3)}${k.$2}';

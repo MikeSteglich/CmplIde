@@ -19,6 +19,16 @@ abstract class OpenFile extends ChangeNotifier {
 }
 
 /// An open Excel file.
+/// Cells chosen with the mouse for a field outside of the sheet, which stays usable meanwhile.
+class RangePick {
+  CellKey? from, to;
+  final void Function(CellKey from, CellKey to) onPick;
+
+  /// the mouse button is released
+  final VoidCallback onDone;
+  RangePick({this.from, this.to, required this.onPick, required this.onDone});
+}
+
 class WorkbookFile extends OpenFile {
   @override
   final String name;
@@ -38,6 +48,13 @@ class WorkbookFile extends OpenFile {
 
   /// changes with every selection in the sheet
   final selection = ValueNotifier(0);
+
+  /// set while a field waits for cells of the sheet
+  RangePick? pick;
+  void setPick(RangePick? p) {
+    pick = p;
+    notifyListeners();
+  }
 
   /// grows when the selection has to be scrolled into view
   int reveal = 0;
