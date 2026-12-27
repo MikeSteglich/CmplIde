@@ -24,6 +24,12 @@ for i, l in enumerate(lines):
 if failed:
     show("Failed tests", "\n".join(failed[:220]))
 
+# output of hook/build.dart, flutter does not show it
+for f in glob.glob(os.path.join(root, "CmplIde/.dart_tool/hooks_runner/**/stderr.txt"), recursive=True):
+    text = open(f, encoding="utf-8", errors="replace").read().strip()
+    if text:
+        show("Native library", text[-6000:])
+
 for home in glob.glob(os.path.join(root, "Cmpl2/dist/build/*/Cmpl2")):
     binary = os.path.join(home, "bin", "cmpl.exe")
     if not os.path.exists(binary):
