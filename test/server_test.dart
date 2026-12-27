@@ -13,6 +13,9 @@ import 'package:cmpl_ide/backend/backend_remote.dart';
 import 'package:cmpl_ide/backend/bundle.dart';
 import 'package:cmpl_ide/backend/files_io.dart';
 import 'package:cmpl_ide/model/cmpl_model.dart';
+import 'package:cmpl_ide/i18n/strings.dart';
+import 'package:cmpl_ide/ui/settings_dialog.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -59,6 +62,139 @@ void main() {
     ]) {
       expect('${RemoteBackend.apiUrl(a)}', 'https://a.org/v1/');
     }
+  });
+
+  test('each server has its own key', () async {
+    SharedPreferences.setMockInitialValues({
+      'language': 'en',
+      'server.url': 'https://a.org',
+      'server.apiKey': 'old',
+    });
+    // the key of a version that knew only one server
+    final desktop = await AppState.create(
+      backend: LocalBackend(null),
+      files: LocalFiles(),
+    );
+    expect(desktop.apiKey, 'old');
+    expect(desktop.prefs.containsKey('server.apiKey'), isFalse);
+    await desktop.setServer('https://b.org', '');
+    expect(desktop.apiKey, '');
+    await desktop.setServer('https://b.org', 'b');
+    expect(desktop.apiKeyOf('https://A.org:443/v1/'), 'old');
+    expect(desktop.apiKeyOf('http://a.org'), '');
+
+    // in the browser: the server of the page as long as no other is set
+    final web = AppState(
+      desktop.prefs,
+      null,
+      LocalFiles(),
+      desktop.strings,
+      pageServer: 'https://page.org',
+    );
+    expect(web.serverUrl, 'https://b.org');
+    await web.setServer('https://page.org/', 'p');
+    expect(web.prefs.getString('server.url'), '');
+    expect((web.serverUrl, web.apiKey), ('https://page.org', 'p'));
+    expect(web.apiKeyOf('https://b.org'), 'b');
+  });
+
+  test('a redirection does not take the key along', () async {
+    final keys = <String?>[];
+    final other = await HttpServer.bind('127.0.0.1', 0);
+    other.listen((r) {
+      keys.add(r.headers.value('X-API-Key'));
+      r.response.close();
+    });
+    final server = await HttpServer.bind('127.0.0.1', 0);
+    server.listen(
+      (r) => r.response.redirect(Uri.parse('http://127.0.0.1:${other.port}/')),
+    );
+    await expectLater(
+      RemoteBackend(
+        'http://127.0.0.1:${server.port}',
+        'key',
+        LocalFiles(),
+      ).info(),
+      throwsA(
+        isA<BackendException>().having((e) => e.key, 'key', 'server.noAnswer'),
+      ),
+    );
+    expect(keys, isEmpty);
+    await server.close(force: true);
+    await other.close(force: true);
+  });
+
+  testWidgets('server in the settings of the web version', (t) async {
+    SharedPreferences.setMockInitialValues({
+      'server.apiKey:https://page.org/v1/': 'page-key',
+    });
+    final state = (await t.runAsync(
+      () async => AppState(
+        await SharedPreferences.getInstance(),
+        null,
+        LocalFiles(),
+        await Strings.load('en'),
+        pageServer: 'https://page.org',
+      ),
+    ))!;
+    late BuildContext context;
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (c) {
+              context = c;
+              return const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+    showSettings(context, state);
+    await t.pumpAndSettle();
+    final url = find.byType(TextField).first, key = find.byType(TextField).last;
+    String text(Finder f) => t.widget<TextField>(f).controller!.text;
+    expect((text(url), text(key)), ('https://page.org', 'page-key'));
+    expect(find.text('On this computer'), findsNothing);
+
+    // the key of the page does not go to the other server
+    await t.enterText(url, 'http://b.org');
+    expect(text(key), '');
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('only allows servers with'), findsOneWidget);
+    // a key already sent for a test belongs to that address
+    await t.enterText(key, 'c-key');
+    await t.enterText(url, 'https://127.0.0.1:1');
+    expect(text(key), 'c-key');
+    await t.runAsync(() async {
+      await t.tap(find.text('Test connection'));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    await t.pumpAndSettle();
+    expect(find.textContaining('127.0.0.1:1'), findsWidgets);
+    await t.enterText(url, 'https://b.org');
+    expect(text(key), '');
+    await t.enterText(url, 'https://127.0.0.1:1');
+    expect(text(key), 'c-key');
+    await t.enterText(url, 'http://b.org');
+    await t.enterText(key, 'b-key');
+    await t.enterText(url, 'https://b.org');
+    expect(text(key), 'b-key');
+    await t.runAsync(() => t.tap(find.text('OK')));
+    await t.pumpAndSettle();
+    expect((state.serverUrl, state.apiKey), ('https://b.org', 'b-key'));
+    expect(state.apiKeyOf('https://page.org'), 'page-key');
+
+    // an empty field: back to the server of the page
+    showSettings(context, state);
+    await t.pumpAndSettle();
+    await t.enterText(url, '');
+    expect(text(key), 'page-key');
+    await t.runAsync(() => t.tap(find.text('OK')));
+    await t.pumpAndSettle();
+    expect((state.serverUrl, state.apiKey), ('https://page.org', 'page-key'));
+    expect(state.apiKeyOf('https://b.org'), 'b-key');
   });
 
   test('files sent', () async {

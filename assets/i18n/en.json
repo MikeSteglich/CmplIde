@@ -237,8 +237,8 @@
  "server.refused": "The server rejected the request: {message}",
  "server.stopped": "The server ended the computation: {message}",
  "key.title": "API key for the CMPL server",
- "key.text": "The server needs your API key to compute. It is stored in this browser.",
- "key.textApp": "The server needs your API key to compute.",
+ "key.text": "The server {url} needs your API key to compute. It is stored in this browser.",
+ "key.textApp": "The server {url} needs your API key to compute.",
  "web.lackingText": "The browser may not read them by itself. Choose the folder they are in to load all of them at once.",
  "web.lackingUpload": "The browser may call this an upload, but the files stay on your computer.",
  "web.welcome": "Your files stay on your computer. To compute, only the model and its data go to the server, Excel files do not.",
@@ -281,5 +281,8 @@
  "web.deleteProjectText": "Delete the project with all files from this browser? This cannot be undone.",
  "web.delete": "Delete",
  "web.noFiles": "The selection has no file Cmpl Studio can read.",
- "web.projects": "Projects in this browser"
+ "web.projects": "Projects in this browser",
+ "settings.urlHint": "Standard is the server of this page: {url}",
+ "settings.httpsNeeded": "This page uses https, so the browser only allows servers with https://.",
+ "server.notAllowed": "The server {url} does not answer or does not allow access from {page}. The operator of the server can allow it (corsOrigins)."
 }

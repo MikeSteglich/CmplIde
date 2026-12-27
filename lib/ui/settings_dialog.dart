@@ -25,8 +25,10 @@ class _SettingsState extends State<_Settings> {
   AppState get state => widget.state;
   late final _url = TextEditingController(text: state.serverUrl);
   late final _key = TextEditingController(text: state.apiKey);
+  late String _stored = state.apiKey; // key of the address in the field
+  final _tested = <Uri, String>{}; // keys sent, not yet saved
   bool _keyVisible = false;
-  bool _badUrl = false;
+  String? _badUrl;
 
   @override
   void dispose() {
@@ -39,37 +41,63 @@ class _SettingsState extends State<_Settings> {
   bool _testing = false, _failed = false;
   String? _answer;
 
+  /// the address in the field, empty: the server of the page
+  String get _address {
+    final url = _url.text.trim();
+    return url.isEmpty ? state.pageServer ?? '' : url;
+  }
+
+  void _urlChanged(String _) => setState(() {
+    _badUrl = _answer = null;
+    // the key belongs to the address, one just typed in stays
+    final typed = _key.text != _stored;
+    _stored =
+        (Uri.tryParse(_address) == null
+            ? null
+            : _tested[RemoteBackend.apiUrl(_address)]) ??
+        state.apiKeyOf(_address);
+    if (!typed) _key.text = _stored;
+  });
+
   bool _check({required bool needed}) {
-    if (!localSupported) return true;
-    final url = _url.text.trim(), u = Uri.tryParse(url);
+    final url = _address, u = Uri.tryParse(url);
     final ok = url.isEmpty
         ? !needed
         : u != null &&
               {'http', 'https'}.contains(u.scheme) &&
               u.host.isNotEmpty;
-    if (!ok) setState(() => _badUrl = true);
-    return ok;
+    // browsers refuse http from a page with https, except for the own computer
+    final blocked =
+        ok &&
+        u?.scheme == 'http' &&
+        (state.pageServer ?? '').startsWith('https:') &&
+        !{'localhost', '127.0.0.1'}.contains(u!.host);
+    if (!ok || blocked) {
+      setState(() => _badUrl = ok ? 'settings.httpsNeeded' : 'settings.badUrl');
+    }
+    return ok && !blocked;
   }
 
   void _ok() {
     if (!_check(needed: _use)) return;
     state.setServer(
-      _url.text.trim(),
+      _address,
       _key.text.trim(),
-      use: localSupported ? _use : null,
+      use: state.canComputeHere ? _use : null,
     );
     Navigator.pop(context);
   }
 
   Future<void> _test() async {
     if (!_check(needed: true)) return;
+    _tested[RemoteBackend.apiUrl(_address)] = _stored = _key.text;
     setState(() => _testing = true);
     final s = state.strings;
     var failed = false;
     String answer;
     try {
       final i = await RemoteBackend(
-        localSupported ? _url.text : state.serverUrl,
+        _address,
         _key.text.trim(),
         state.files,
       ).info();
@@ -142,7 +170,7 @@ class _SettingsState extends State<_Settings> {
                   style: Ui.sectionLabel,
                 ),
                 const SizedBox(height: 8),
-                if (localSupported)
+                if (state.canComputeHere)
                   _row(
                     s('settings.compute'),
                     Choice<bool>(
@@ -154,19 +182,24 @@ class _SettingsState extends State<_Settings> {
                       onChanged: (v) => setState(() => _use = v),
                     ),
                   ),
-                if (localSupported)
-                  _row(
-                    s('settings.url'),
-                    TextField(
-                      controller: _url,
-                      decoration: InputDecoration(
-                        hintText: 'https://…',
-                        errorText: _badUrl ? s('settings.badUrl') : null,
-                      ),
-                      onChanged: (_) => setState(() => _badUrl = false),
-                      onSubmitted: (_) => _ok(),
+                _row(
+                  s('settings.url'),
+                  TextField(
+                    controller: _url,
+                    autocorrect: false,
+                    decoration: InputDecoration(
+                      hintText: state.pageServer ?? 'https://cmplstudio.de',
+                      helperText: state.pageServer == null
+                          ? null
+                          : s('settings.urlHint', {'url': state.pageServer!}),
+                      helperMaxLines: 2,
+                      errorText: _badUrl == null ? null : s(_badUrl!),
+                      errorMaxLines: 2,
                     ),
+                    onChanged: _urlChanged,
+                    onSubmitted: (_) => _ok(),
                   ),
+                ),
                 _row(
                   s('settings.apiKey'),
                   TextField(

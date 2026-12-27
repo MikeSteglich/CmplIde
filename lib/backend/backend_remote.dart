@@ -4,12 +4,14 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../model/cmpl_model.dart';
 import '../model/cmpl_result.dart';
 import 'backend.dart';
+import 'browser.dart';
 import 'files.dart';
 
 class RemoteBackend implements Backend {
@@ -41,15 +43,25 @@ class RemoteBackend implements Backend {
       if (body != null) 'Content-Type': 'application/json',
     };
     final u = url.resolve(endpoint);
+    // a redirection would take the key to another address
+    final request = http.Request(body == null ? 'GET' : 'POST', u)
+      ..followRedirects = false
+      ..headers.addAll(headers);
+    if (body != null) request.body = jsonEncode(body);
     final http.Response r;
     try {
-      r =
-          await (body == null
-                  ? _client.get(u, headers: headers)
-                  : _client.post(u, headers: headers, body: jsonEncode(body)))
-              .timeout(const Duration(seconds: 60));
+      r = await _client
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(const Duration(seconds: 60));
     } catch (_) {
-      throw BackendException('server.unreachable', {'url': url.origin});
+      // a browser does not tell whether a server is missing or does not allow the page
+      throw BackendException(
+        kIsWeb && url.origin != pageOrigin
+            ? 'server.notAllowed'
+            : 'server.unreachable',
+        {'url': url.origin, 'page': kIsWeb ? pageOrigin : ''},
+      );
     }
     Object? json;
     try {
@@ -165,7 +177,10 @@ class _RemoteRun implements SolveRun {
           failed = 0;
         } on BackendException catch (e) {
           // a short break of the connection does not matter, the server keeps the results
-          if (e.key != 'server.unreachable' || ++failed > 5) rethrow;
+          if (!{'server.unreachable', 'server.notAllowed'}.contains(e.key) ||
+              ++failed > 5) {
+            rethrow;
+          }
           await Future<void>.delayed(Duration(seconds: failed));
           continue;
         }

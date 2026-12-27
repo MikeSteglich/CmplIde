@@ -14,7 +14,7 @@ Cmpl Studio is part of the CMPL distribution, which is built by `Cmpl2/dist/buil
 - **Zooming** the whole window with Cmd/Ctrl and +, - or 0 (original size).
 - **Light or dark**, as the system or fixed, and the files and projects opened last (menu File, start page).
 - **Computing on a CMPL server**: the desktop app solves on the own computer or, if chosen in the settings, on a CMPL server with its address and an API key. Only the model and its data are sent, never an Excel file.
-- **Web version**: the same app in the browser, delivered by the CMPL server. It opens files, folders and projects as `.zip`. In Chrome and Edge it saves into the opened files or the opened folder, in Safari and Firefox saving downloads the changed file; all browsers also keep the projects in their storage. It asks once for the API key.
+- **Web version**: the same app in the browser, delivered by the CMPL server. It opens files, folders and projects as `.zip`. In Chrome and Edge it saves into the opened files or the opened folder, in Safari and Firefox saving downloads the changed file; all browsers also keep the projects in their storage. It asks once for the API key. The settings can name another CMPL server; that server has to allow the address of the page (`corsOrigins` in its `cmplServer.yml`). Each server has its own key.
 - **Nonlinear models** with SCIP, if it is part of the CMPL runtime.
 - **Results:** objective and statistics, solution as table, list of variables and constraints, messages with a jump to the line, live output of cmpl and the solver.
 - German and English.

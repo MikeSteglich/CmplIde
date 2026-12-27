@@ -55,7 +55,16 @@ class AppState extends ChangeNotifier {
   final ProjectFiles files;
   Strings strings;
 
-  AppState(this.prefs, this._local, this.files, this.strings);
+  /// address the app in the browser was loaded from, its standard server
+  final String? pageServer;
+
+  AppState(
+    this.prefs,
+    this._local,
+    this.files,
+    this.strings, {
+    String? pageServer,
+  }) : pageServer = pageServer ?? (kIsWeb ? pageOrigin : null);
 
   static Future<AppState> create({
     Backend? backend,
@@ -69,6 +78,7 @@ class AppState extends ChangeNotifier {
       files ?? createFiles(),
       await Strings.load(language),
     );
+    await s._moveKey();
     await s._loadProjects();
     final connected = s.connect();
     if (!s.onServer) await connected; // a server may be far away
@@ -138,13 +148,42 @@ class AppState extends ChangeNotifier {
   /// computing on a CMPL server instead of this computer
   bool get onServer => _local == null || (prefs.getBool('server.use') ?? false);
 
-  /// CMPL server and the key for it; the app in the browser uses the server it comes from
-  String get serverUrl =>
-      kIsWeb ? pageOrigin : prefs.getString('server.url') ?? '';
-  String get apiKey => prefs.getString('server.apiKey') ?? '';
+  bool get canComputeHere => _local != null;
+
+  /// CMPL server; the app in the browser uses the one it comes from as long as no other is set
+  String get serverUrl {
+    final url = prefs.getString('server.url') ?? '';
+    return url.isEmpty ? pageServer ?? '' : url;
+  }
+
+  /// Each server has its own key, which is never sent to another one.
+  String get apiKey => apiKeyOf(serverUrl);
+  String apiKeyOf(String url) => prefs.getString(_keyName(url)) ?? '';
+  static String _keyName(String url) {
+    final u = Uri.tryParse(url.trim());
+    return 'server.apiKey:${u == null ? url : RemoteBackend.apiUrl(url)}';
+  }
+
+  /// the key of a version that knew only one server
+  Future<void> _moveKey() async {
+    final old = prefs.getString('server.apiKey');
+    if (old == null) return;
+    if (old.isNotEmpty && serverUrl.isNotEmpty && apiKey.isEmpty) {
+      await prefs.setString(_keyName(serverUrl), old);
+    }
+    await prefs.remove('server.apiKey');
+  }
+
   Future<void> setServer(String url, String apiKey, {bool? use}) async {
-    await prefs.setString('server.url', url);
-    await prefs.setString('server.apiKey', apiKey);
+    final standard =
+        pageServer != null &&
+        (url.isEmpty || _keyName(url) == _keyName(pageServer!));
+    await prefs.setString('server.url', standard ? '' : url);
+    if (serverUrl.isNotEmpty) {
+      await (apiKey.isEmpty
+          ? prefs.remove(_keyName(serverUrl))
+          : prefs.setString(_keyName(serverUrl), apiKey));
+    }
     if (use != null) await prefs.setBool('server.use', use);
     await connect();
   }

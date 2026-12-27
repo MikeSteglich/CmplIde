@@ -547,7 +547,7 @@ class MainScreenState extends State<MainScreen> {
       [s('settings.apiKey')],
       text: [
         if (again) s('server.badKey'),
-        s(kIsWeb ? 'key.text' : 'key.textApp'),
+        s(kIsWeb ? 'key.text' : 'key.textApp', {'url': state.serverUrl}),
       ].join('\n\n'),
       secret: true,
     );
