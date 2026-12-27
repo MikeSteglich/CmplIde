@@ -466,18 +466,18 @@ class _DataViewState extends State<DataView> {
         '${sets.length > 1 && i % width == 0 ? '\n  ' : ''} 0',
     ].join();
     final text = switch (kind) {
-      'set' => '%$name set < >',
-      'indices' => '%$name[${sets.join(',')}] = 0 indices <\n>',
+      'set' => '$name set < >',
+      'indices' => '$name[${sets.join(',')}] = 0 indices <\n>',
       'array' =>
-        '%$name[${sets.join(',')}] <$values${sets.length > 1 ? '\n' : ' '}>',
-      _ => '%$name < 0 >',
+        '$name[${sets.join(',')}] <$values${sets.length > 1 ? '\n' : ' '}>',
+      _ => '$name < 0 >',
     };
     final old = now.text;
     if (_apply(now, [
       TextEdit(
         old.length,
         old.length,
-        '${old.isEmpty || old.endsWith('\n') ? '' : '\n'}$text\n',
+        '${old.isEmpty || old.endsWith('\n') ? '' : '\n'}${now.prefix}$text\n',
       ),
     ])) {
       setState(() => d.element = name);

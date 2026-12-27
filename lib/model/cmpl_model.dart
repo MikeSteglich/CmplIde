@@ -46,9 +46,18 @@ List<String> filesOfModel(String modelName, String text) {
 
 /// Name of the Excel file in the text of an XlsData file, null if there is none.
 String? workbookOf(String xdat) => RegExp(
-  r'^[ \t]*%file\s*<\s*([^>\n]*?)\s*>',
+  r'^[ \t]*%?file\s*<\s*([^>\n]*?)\s*>',
   multiLine: true,
 ).firstMatch(xdat)?[1];
+
+/// Whether [line] of an XlsData file starts the section [name], any section without a name: @input or input alone in
+/// the line. An entry always has a <.
+bool startsSection(String line, [String? name]) {
+  final l = line.trim();
+  return name == null
+      ? l.startsWith('@') || const ['source', 'input', 'output'].contains(l)
+      : l.startsWith('@$name') || l == name;
+}
 
 /// The model with %data in place of %xlsdata: cmpl gets the values as CmplData under the name of the XlsData file.
 String xlsDataAsData(String modelName, String text) {
@@ -137,10 +146,15 @@ List<CmplName> namesOfModel(
 ]) {
   final result = <String, CmplName>{};
   xls.forEach((file, xdat) {
-    for (final m in RegExp(
-      r'^[ \t]*%([A-Za-z_]\w*)\s*(\[[^\]\n]*\])?(\s+set\b[^<\n]*)?\s*<',
-      multiLine: true,
-    ).allMatches(xdat.split(RegExp(r'^@output', multiLine: true)).first)) {
+    for (final m
+        in RegExp(
+          r'^[ \t]*%?([A-Za-z_]\w*)\s*(\[[^\]\n]*\])?(\s+set\b[^<\n]*)?\s*<',
+          multiLine: true,
+        ).allMatches(
+          xdat
+              .split(RegExp(r'^[ \t]*(@output|output\s*$)', multiLine: true))
+              .first,
+        )) {
       if (m[1] == 'file' || m[1] == 'sheet') continue;
       result[m[1]!] = CmplName(m[1]!, m[3] == null ? 'parameter' : 'set', file);
     }

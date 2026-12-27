@@ -231,7 +231,7 @@ class MainScreenState extends State<MainScreen> {
   }
 
   String _template(String name) => kindOfFile(name) == FileKind.xls
-      ? '@source\n%file < ${state.excelFiles.firstOrNull ?? 'daten.xlsx'} >\n\n@input\n\n@output\n'
+      ? 'source\nfile < ${state.excelFiles.firstOrNull ?? 'daten.xlsx'} >\n\ninput\n\noutput\n'
       : '';
 
   /// saves [list], after a question if Excel has one of the files open

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../app_state.dart';
 import '../document.dart';
 import '../model/cmpl_data.dart';
+import '../model/cmpl_model.dart';
 import '../xls/workbook.dart';
 import '../xls/xlsdata.dart';
 import 'dialogs.dart';
@@ -87,27 +88,31 @@ class _XlsViewState extends State<XlsView> {
     _edit(TextEdit(start, start + _lines[line - 1].length, text), book);
   }
 
-  /// new line [text] at the end of the section @[name]
+  /// new entries and sections are written as those of the file, in a new one without % and @
+  bool _has(String c) => _lines.any((l) => l.trimLeft().startsWith(c));
+  String get _percent =>
+      _has('%') ||
+          _has('@') && !_lines.any((l) => RegExp(r'^\s*\w.*<').hasMatch(l))
+      ? '%'
+      : '';
+
+  /// new line [text] at the end of the section [name]
   void _append(String name, String text, WorkbookFile? book) {
     final lines = _lines;
-    var at = lines.indexWhere((l) => l.trim().startsWith('@$name'));
+    var at = lines.indexWhere((l) => startsSection(l, name));
     if (at < 0) {
       final end = d.text.length;
       _edit(
         TextEdit(
           end,
           end,
-          '${d.text.endsWith('\n') ? '' : '\n'}\n@$name\n$text\n',
+          '${d.text.endsWith('\n') ? '' : '\n'}\n${_has('@') ? '@' : ''}$name\n$text\n',
         ),
         book,
       );
       return;
     }
-    for (
-      var i = at + 1;
-      i < lines.length && !lines[i].trim().startsWith('@');
-      i++
-    ) {
+    for (var i = at + 1; i < lines.length && !startsSection(lines[i]); i++) {
       if (lines[i].trim().isNotEmpty) at = i;
     }
     final end = _offset(at) + lines[at].length;
@@ -133,17 +138,20 @@ class _XlsViewState extends State<XlsView> {
     );
     if (v == null || !mounted) return;
     final name = v[0].startsWith('%') ? v[0].substring(1) : v[0];
-    _append(input ? 'input' : 'output', '%$name < ${v[1]} >', book);
+    _append(input ? 'input' : 'output', '$_percent$name < ${v[1]} >', book);
   }
 
-  /// %file or %sheet in the section @source
+  /// file or sheet in the section @source
   void _setSource(String key, String name, WorkbookFile? book) {
-    final line = _lines.lastIndexWhere(
-      (l) => RegExp('^\\s*%$key\\b').hasMatch(l),
-    );
+    final lines = _lines, old = RegExp('^\\s*(%?)$key\\s*<');
+    final line = lines.lastIndexWhere(old.hasMatch);
     line < 0
-        ? _append('source', '%$key < $name >', book)
-        : _replaceLine(line + 1, '%$key < $name >', book);
+        ? _append('source', '$_percent$key < $name >', book)
+        : _replaceLine(
+            line + 1,
+            '${old.firstMatch(lines[line])![1]}$key < $name >',
+            book,
+          );
   }
 
   (WorkbookFile, String)? _shown;
@@ -371,9 +379,9 @@ class _XlsViewState extends State<XlsView> {
   Widget _item(CellRange r, XlsDataPlan plan, WorkbookFile? book) {
     final s = state.strings;
     final parts = RegExp(
-      r'^\s*%(.*?)\s*<\s*(.*?)\s*>',
+      r'^\s*(%?)(.*?)\s*<\s*(.*?)\s*>',
     ).firstMatch(_lines.elementAtOrNull(r.line - 1) ?? '');
-    final name = parts?[1] ?? r.name, cells = parts?[2] ?? '';
+    final name = parts?[2] ?? r.name, cells = parts?[3] ?? '';
     final chosen = r.line == _line;
     final marked = chosen ? _marked(plan, book) : null;
     final mono = TextStyle(fontSize: 12, fontFamily: Ui.monospace);
@@ -445,7 +453,7 @@ class _XlsViewState extends State<XlsView> {
                                   ),
                                   onPressed: () => _replaceLine(
                                     r.line,
-                                    '%$name < $marked >',
+                                    '${parts?[1] ?? ''}$name < $marked >',
                                     book,
                                   ),
                                   child: Tooltip(

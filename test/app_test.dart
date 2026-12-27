@@ -719,6 +719,27 @@ void main() {
     await t.pumpAndSettle();
     expect(d.text, text);
     expect(book.sheet, 'Transport');
+
+    // the same in a file without % and @
+    final plain = text.replaceAll(RegExp('[%@]'), '');
+    d.replace(
+      0,
+      d.text.length,
+      plain.replaceFirst('sheet < Transport >\n', ''),
+    );
+    await t.pumpAndSettle();
+    expect(book.sheet, 'Hinweise');
+    await t.tap(find.byTooltip('Blatt wählen'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Transport').last);
+    await t.pumpAndSettle();
+    expect(d.text, plain);
+    expect(book.sheet, 'Transport');
+    await t.tap(find.text('Lösen'));
+    await until(t, () => state.running);
+    await until(t, () => !state.running);
+    expect(state.messages, isEmpty);
+    expect(state.status, RunStatus.solved);
     await finish(t);
   });
 

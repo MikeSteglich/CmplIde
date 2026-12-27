@@ -185,6 +185,41 @@ void main() {
     expect(errors('%S set < 1..3 >\n%a[S] indices < 4 5 >'), 'dataIndex:2');
   });
 
+  test('elements without %', () {
+    final plain = text.replaceAll('%', '');
+    final d = CmplData.parse(plain), old = CmplData.parse(text);
+    expect(d.errors, isEmpty);
+    expect(
+      d.elements.map((e) => (e.label, e.kind, e.tokens.length, e.items.length)),
+      old.elements.map(
+        (e) => (e.label, e.kind, e.tokens.length, e.items.length),
+      ),
+    );
+    expect((d.prefix, old.prefix, CmplData.parse('').prefix), ('', '%', ''));
+    expect(
+      edit(d, d.renameSetToken(d['S']!, 0, d['S']!.items[0].tokens[0], 'X')),
+      plain.replaceAll('Berlin', 'X'),
+    );
+
+    // names like the words of a head, a head as value and in a comment
+    final n = CmplData.parse(
+      'set < 1 >\nS set < a\nb "x > y"\n# c < 1 > >\nset\n>\nindices[S] = "<" indices <\na 1 >',
+    );
+    expect(n.errors, isEmpty);
+    expect(n.elements.map((e) => e.label), ['set', 'S', 'indices[S]']);
+    expect(n['S']!.tuples.length, 4);
+
+    // a missing > is reported with both lines
+    List<Object> errors(String s) => [
+      for (final e in CmplData.parse(s).errors) (e.key, e.line, e.args['n']),
+    ];
+    const missing = ('dataUnclosed', 2, 3);
+    expect(errors('S set < 1 2 >\na[S] < 5 6\nb < 7 >\n'), [missing]);
+    expect(errors('S set < 1 2 >\n%a[S] < 5 6\n%b < 7 >\n'), [missing]);
+    expect(errors('c < 1 >\nS set < x y\nb < 7 >\n'), [missing]);
+    expect(errors('Kosten in Euro\nb < 7 >\n'), [('dataNoSymbol', 1, null)]);
+  });
+
   test('changing a value keeps the rest', () {
     final d = CmplData.parse(text);
     expect(
@@ -262,6 +297,9 @@ void main() {
       for (final f in files) {
         test(f, () => _compare(f, File(f).readAsStringSync()));
       }
+      test('without %', () {
+        _compare('without %', text.replaceAll('%', ''));
+      });
       test('after changes in the table', () {
         final d = CmplData.parse(text);
         _compare('added', edit(d, d.addSetItem(d['D']!, ['5'])));

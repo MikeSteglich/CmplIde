@@ -753,12 +753,12 @@ class AppState extends ChangeNotifier {
         .take(m.line)
         .where((l) => l.startsWith('%'))
         .lastOrNull;
-    final id = RegExp(r'^%\w+').firstMatch(name ?? '')?[0];
+    final id = RegExp(r'^%(\w+)').firstMatch(name ?? '')?[1];
     final line = id == null
         ? -1
         : x.xdat
               .split('\n')
-              .indexWhere((l) => RegExp('^\\s*$id\\b').hasMatch(l));
+              .indexWhere((l) => RegExp('^\\s*%?$id\\b').hasMatch(l));
     return CmplMessage(m.type, m.file, line + 1, 1, m.description);
   }
 

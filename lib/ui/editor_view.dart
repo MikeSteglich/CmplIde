@@ -40,11 +40,19 @@ final cmplLanguage = Mode(
   ],
 );
 
-final cdatLanguage = Mode(
-  name: 'CmplData',
+final cdatLanguage = _dataLanguage('CmplData');
+final xdatLanguage = _dataLanguage('XlsData', [
+  Mode(scope: 'keyword', begin: r'^\s*(@\w+|(source|input|output)\s*$)'),
+  Mode(scope: 'meta', begin: r'^[ \t]*[A-Za-z_][^\n<]*(?=<)'),
+]);
+
+Mode _dataLanguage(String name, [List<Mode> more = const []]) => Mode(
+  name: name,
   contains: [
+    ...more,
     Mode(scope: 'comment', begin: r'^\s*#', end: r'$'),
     Mode(scope: 'meta', begin: r'^\s*%[^\s\[<]+'),
+    Mode(scope: 'meta', begin: plainHead),
     Mode(scope: 'keyword', begin: r'\b(set|indices)\b(?=[^<>]*<)'),
     Mode(scope: 'string', begin: '"', end: '"'),
     Mode(scope: 'string', begin: "'", end: "'"),
@@ -111,12 +119,12 @@ class EditorView extends StatelessWidget {
                 selectionColor: Ui.selection,
                 codeTheme: CodeHighlightTheme(
                   languages: {
-                    d.kind == FileKind.data || d.kind == FileKind.xls
-                        ? 'cdat'
-                        : 'cmpl': CodeHighlightThemeMode(
-                      mode: d.kind == FileKind.data || d.kind == FileKind.xls
-                          ? cdatLanguage
-                          : cmplLanguage,
+                    d.kind.name: CodeHighlightThemeMode(
+                      mode: switch (d.kind) {
+                        FileKind.data => cdatLanguage,
+                        FileKind.xls => xdatLanguage,
+                        _ => cmplLanguage,
+                      },
                     ),
                   },
                   theme: _theme(),

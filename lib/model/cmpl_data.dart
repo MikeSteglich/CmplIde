@@ -2,8 +2,8 @@
 ///
 /// The text of the file stays authoritative: a change made in the table view is returned as list of [TextEdit]s for
 /// the places concerned only, so comments and the layout of the rest are kept. The rules follow the reader of cmpl
-/// (Extensions/DataImport/ExternDataFile.cc): a symbol starts with a line %name ..., comments are whole lines
-/// starting with #, values end with >.
+/// (Extensions/DataImport/ExternDataFile.cc): a symbol starts with a line %name ... or name ... <, comments are whole
+/// lines starting with #, values end with >. Without % a symbol starts only outside of the values of another one.
 library;
 
 class TextEdit {
@@ -68,7 +68,7 @@ class DataError {
 
 class DataElement {
   final String name;
-  final int start; // of the %
+  final int start; // of the line without spaces, i.e. of the % if there is one
   DataKind kind = DataKind.scalar;
   int rank = 1; // of a set
   List<String> setNames = const [];
@@ -104,6 +104,16 @@ class DataElement {
 const _maxElements = 1000000;
 final _number = RegExp(r'^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$');
 final _integer = RegExp(r'^[+-]?\d+$');
+
+/// Rest of the head of a symbol after its name, up to <
+const _headEnd =
+    r'(?:[ \t]+set[ \t]*(?:\[[^\]\n]*\])?|[ \t]*\[[^\]\n]*\][ \t]*'
+    r"""(?:=[ \t]*(?:"[^"\n]*"|'[^'\n]*'|[^\s>]+(?=\s))[ \t]*)?(?:indices)?)?[ \t]*<""";
+
+/// Head of a symbol without % at the start of a line, group 1 is the name
+const plainHead = r'^[ \t]*([A-Za-z_$][\w.]*)(?=' + _headEnd + ')';
+final _plainHead = RegExp(r'[A-Za-z_$][\w.]*(?=' + _headEnd + ')');
+final _percentHead = RegExp(r'%[^\s\[<]+(?=' + _headEnd + ')');
 final _onlyRange = RegExp(r'^[\s0-9+\-.()]*$');
 
 bool _isSpace(int c) => c == 32 || (c >= 9 && c <= 13);
@@ -120,13 +130,14 @@ class CmplData {
   final List<DataElement> elements = [];
   final List<DataError> errors = [];
   int _pos = 0;
+  int? _unclosed; // position of a head within the values of the element before
 
   CmplData.parse(this.text) {
     var recover = false;
-    while (_nextLine(recover ? 0x25 : null)) {
+    while (_nextLine(toHead: recover)) {
       recover = false;
       final start = _pos;
-      if (text.codeUnitAt(start) != 0x25) {
+      if (!_atHead()) {
         _addError(const _Fail('dataNoSymbol', 0), start);
         recover = true;
         _toLineEnd();
@@ -138,6 +149,7 @@ class CmplData {
         _toLineEnd();
         continue;
       }
+      _unclosed = null;
       try {
         _headRest(e);
         e.valuesStart = _pos;
@@ -152,8 +164,12 @@ class CmplData {
             _indices(e);
         }
         e.valuesEnd = _pos;
+        // the values can be meant like this
+        if (_unclosed != null) _addError(_missingEnd(e), start);
       } on _Fail catch (f) {
-        e.error = _addError(f, f.offset);
+        e.error = _unclosed == null
+            ? _addError(f, f.offset)
+            : _addError(_missingEnd(e), start);
         recover = true;
       }
       _toLineEnd(); // the rest of the line after > is ignored by cmpl
@@ -181,6 +197,14 @@ class CmplData {
     return e;
   }
 
+  _Fail _missingEnd(DataElement e) =>
+      _Fail('dataUnclosed', e.start, {'name': e.name, 'n': lineOf(_unclosed!)});
+
+  /// a line starting with % is always meant as head
+  bool _atHead() =>
+      text.codeUnitAt(_pos) == 0x25 ||
+      _plainHead.matchAsPrefix(text, _pos) != null;
+
   int get _lineEnd {
     final e = text.indexOf('\n', _pos);
     return e < 0 ? text.length : e;
@@ -195,8 +219,8 @@ class CmplData {
   }
 
   /// To the first character of the next line with content, false at the end of the file. A line is taken only from
-  /// its start: at another position the search begins with the next line.
-  bool _nextLine([int? startsWith]) {
+  /// its start: at another position the search begins with the next line. [toHead]: only to the head of a symbol
+  bool _nextLine({bool toHead = false}) {
     if (_pos > 0 && text.codeUnitAt(_pos - 1) != 10) {
       _pos = _lineEnd + 1;
     }
@@ -204,8 +228,9 @@ class CmplData {
       final end = _lineEnd;
       _skipSpaces(end);
       if (_pos < end) {
-        final c = text.codeUnitAt(_pos);
-        if (c != 0x23 && (startsWith == null || c == startsWith)) return true;
+        if (text.codeUnitAt(_pos) != 0x23 && (!toHead || _atHead())) {
+          return true;
+        }
       }
       _pos = end + 1;
     }
@@ -215,19 +240,20 @@ class CmplData {
 
   DataElement? _head(int start) {
     final end = _lineEnd;
-    var p = start + 1;
+    final name = text.codeUnitAt(start) == 0x25 ? start + 1 : start;
+    var p = name;
     while (p < end &&
         !_isSpace(text.codeUnitAt(p)) &&
         text[p] != '[' &&
         text[p] != '<') {
       p++;
     }
-    if (p == start + 1 || p == end) {
+    if (p == name || p == end) {
       _addError(const _Fail('dataNoName', 0), start);
       return null;
     }
     _pos = p;
-    return DataElement(text.substring(start + 1, p), start);
+    return DataElement(text.substring(name, p), start);
   }
 
   void _headRest(DataElement e) {
@@ -318,7 +344,13 @@ class CmplData {
   bool _more() {
     final end = _lineEnd;
     _skipSpaces(end);
-    if (_pos >= end && !_nextLine()) throw _Fail('dataEnd', text.length);
+    if (_pos >= end) {
+      if (!_nextLine()) throw _Fail('dataEnd', text.length);
+      if (_plainHead.matchAsPrefix(text, _pos) != null ||
+          _percentHead.matchAsPrefix(text, _pos) != null) {
+        _unclosed ??= _pos;
+      }
+    }
     return text[_pos] != '>';
   }
 
@@ -470,6 +502,10 @@ class CmplData {
 
   //*********** changes from the table ************
 
+  /// % if the elements of the file are written with it, empty otherwise and in a new file
+  String get prefix =>
+      elements.isNotEmpty && text[elements.last.start] == '%' ? '%' : '';
+
   /// [input] of the user as written in the file, null if it cannot be written (both kinds of quotes or a line break).
   /// [asString]: the value was a string in quotes, it stays one
   static String? encode(String input, {bool asString = false}) {
@@ -477,7 +513,7 @@ class CmplData {
     if (s.contains('\n')) return null;
     final plain =
         s.isNotEmpty &&
-        !s.contains(RegExp(r'[\s>]')) &&
+        !s.contains(RegExp(r'[\s<>]')) &&
         !s.startsWith(RegExp('["\'#%]')) &&
         !asString;
     if (plain) return s;
