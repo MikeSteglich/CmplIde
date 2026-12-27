@@ -197,6 +197,13 @@ class AppState extends ChangeNotifier {
     await _rebuild(await files.list(dir));
   }
 
+  /// all files of the project in the browser, open ones as on the screen
+  Future<Map<String, Uint8List>> projectFiles() async => {
+    ...await store!.all(directory!),
+    for (final d in documents.values)
+      d.name: Uint8List.fromList(d.bytesFor(d.text)),
+  };
+
   Future<void> deleteFile(String name) async {
     final dir = directory!;
     final names = await files.list(dir);

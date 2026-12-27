@@ -16,6 +16,7 @@ import '../app_state.dart';
 import '../backend/archive.dart';
 import '../backend/backend.dart';
 import '../backend/browser.dart';
+import '../backend/bundle.dart';
 import '../backend/system.dart';
 import '../document.dart';
 import '../i18n/strings.dart';
@@ -204,9 +205,76 @@ class MainScreenState extends State<MainScreen> {
     if (!await leave()) return;
     await _try(() async {
       if (await _pick() case (final name, final list)?) {
+        // those of a folder of the model may be chosen without it
+        list.addAll(
+          await findLacking(list, [
+            for (final e in list.entries)
+              FolderFile(e.key, () async => e.value),
+          ]),
+        );
         await state.createProject(name, list);
+        await _askLacking();
       }
     });
+  }
+
+  /// "Open folder" in the browser: the files directly in it and all others the models name
+  Future<void> _openFolderFiles() async {
+    if (!await leave()) return;
+    await _try(() async {
+      final chosen = await pickFolder();
+      if (chosen == null) return;
+      final (name, source) = chosen;
+      final list = {
+        for (final f in source)
+          if (!f.name.contains('/') && kindOfFile(f.name) != FileKind.other)
+            f.name: await f.read(),
+      };
+      if (list.isEmpty) {
+        if (mounted) showNote(context, s('web.noFiles'));
+        return;
+      }
+      list.addAll(await findLacking(list, source));
+      await state.createProject(name, list);
+      await _askLacking();
+    });
+  }
+
+  /// names the files the models lack, and loads them from a folder or a choice of files
+  Future<void> _askLacking() async {
+    while (true) {
+      final files = await state.projectFiles();
+      final lacking = lackingFiles(files);
+      if (lacking.isEmpty || !mounted) return;
+      final folder = await ask<bool?>(
+        context,
+        s('web.lacking'),
+        '${lacking.join('\n')}\n\n${s('web.lackingText')}',
+        [
+          (s('web.later'), null),
+          (s('web.chooseFiles'), false),
+          (s('web.chooseFolder'), true),
+        ],
+      );
+      if (folder == null) return;
+      final List<FolderFile> source;
+      if (folder) {
+        source = (await pickFolder())?.$2 ?? const [];
+      } else {
+        final chosen = await _pick();
+        source = [
+          for (final e in (chosen?.$2 ?? const <String, Uint8List>{}).entries)
+            FolderFile(e.key, () async => e.value),
+        ];
+      }
+      if (source.isEmpty) continue; // cancelled
+      final found = await findLacking(files, source);
+      if (found.isNotEmpty) {
+        await state.addFiles(found);
+      } else if (mounted) {
+        showNote(context, s('web.notFound'));
+      }
+    }
   }
 
   Future<void> _addFiles() => _try(() async {
@@ -228,6 +296,7 @@ class MainScreenState extends State<MainScreen> {
       if (ok != true) return;
     }
     await state.addFiles(list);
+    await _askLacking();
   });
 
   Future<void> _newProject() async {
@@ -447,14 +516,22 @@ class MainScreenState extends State<MainScreen> {
       await state.open(name);
       return;
     }
-    if (kindOfFile(name) == FileKind.excel) {
+    final web = state.store != null, excel = kindOfFile(name) == FileKind.excel;
+    if (web && excel) return _askLacking();
+    if (excel) {
       throw XlsDataException('xls.noFile', {'name': name});
     }
     final create = await ask(context, name, s('file.createText'), [
       (s('cancel'), false),
       (s('create'), true),
+      if (web) (s('web.load'), false),
     ]);
-    if (create == true) await state.createFile(name, _template(name));
+    if (create == null) return;
+    if (create) {
+      await state.createFile(name, _template(name));
+    } else if (web) {
+      await _askLacking();
+    }
   });
 
   Future<void> _goToLine() async {
@@ -497,6 +574,11 @@ class MainScreenState extends State<MainScreen> {
           [
             if (web) ...[
               Command(s('web.open'), _openFiles, _key(LogicalKeyboardKey.keyO)),
+              Command(
+                s('web.openFolder'),
+                _openFolderFiles,
+                _key(LogicalKeyboardKey.keyO, shift: true),
+              ),
               Command(s('web.new'), _newProject),
             ] else ...[
               Command(
@@ -667,7 +749,21 @@ class MainScreenState extends State<MainScreen> {
   Widget _menuItem(Command c) => c.sub == null
       ? MenuItemButton(
           onPressed: c.action,
-          shortcut: c.shortcut,
+          // the fonts of the web version have no ⌘ and ⇧
+          shortcut: _mac && kIsWeb ? null : c.shortcut,
+          trailingIcon: switch (c.shortcut) {
+            final k? when _mac && kIsWeb => Text(
+              [
+                if (k.control) 'Ctrl',
+                if (k.meta) 'Cmd',
+                if (k.shift) 'Shift',
+                if (k.alt) 'Option',
+                k.trigger.keyLabel,
+              ].join('+'),
+              style: TextStyle(fontSize: 12, color: Ui.textSecondary),
+            ),
+            _ => null,
+          },
           child: Text(c.label),
         )
       : SubmenuButton(
@@ -851,9 +947,10 @@ class MainScreenState extends State<MainScreen> {
     final system = widget.system, web = state.store != null;
     return [
       [
-        if (web)
-          Command(s('web.new'), _newProject)
-        else
+        if (web) ...[
+          Command(s('web.openFolder'), _openFolderFiles),
+          Command(s('web.new'), _newProject),
+        ] else
           Command(s('project.openFolder'), _openFolder),
         if (_recentMenu() case final m when m.isNotEmpty)
           Command.menu(s('project.recent'), m),
@@ -1194,6 +1291,10 @@ class MainScreenState extends State<MainScreen> {
                     FilledButton(
                       onPressed: _openFiles,
                       child: Text(s('web.open')),
+                    ),
+                    OutlinedButton(
+                      onPressed: _openFolderFiles,
+                      child: Text(s('web.openFolder')),
                     ),
                     OutlinedButton(
                       onPressed: _newProject,

@@ -3,12 +3,14 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:cmpl_ide/app_state.dart';
 import 'package:cmpl_ide/backend/archive.dart';
 import 'package:cmpl_ide/backend/backend.dart';
 import 'package:cmpl_ide/backend/backend_local_io.dart';
 import 'package:cmpl_ide/backend/backend_remote.dart';
+import 'package:cmpl_ide/backend/bundle.dart';
 import 'package:cmpl_ide/backend/files_io.dart';
 import 'package:cmpl_ide/model/cmpl_model.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -145,6 +147,37 @@ void main() {
     final b = unzip(zip(a));
     expect(b.keys, ['m.cmpl', 'sub/d.cdat']);
     expect(utf8.decode(b['m.cmpl']!), 'var:');
+  });
+
+  test('files a model lacks', () async {
+    Uint8List b(String t) => Uint8List.fromList(utf8.encode(t));
+    final model = {
+      'm.cmpl': b(
+        '%data\n%xlsdata sub/x.xdat\n%include "inc/a.cmpl"\n%data ../out.cdat\n',
+      ),
+    };
+    expect(lackingFiles(model), {'m.cdat', 'sub/x.xdat', 'inc/a.cmpl'});
+    final folder = {
+      'p/M.cdat': '',
+      'p/sub/x.xdat': '@source\n%file < Book.xlsx >\n',
+      'p/book.xlsx': '',
+      'p/inc/a.cmpl': '%include b.cmpl',
+      'b.cmpl': '',
+      'p/inc/b.cmpl': 'right',
+      'p/other.cdat': '',
+    };
+    final found = await findLacking(model, [
+      for (final e in folder.entries) FolderFile(e.key, () async => b(e.value)),
+    ]);
+    expect(found.keys.toSet(), {
+      'm.cdat',
+      'sub/x.xdat',
+      'inc/a.cmpl',
+      'Book.xlsx',
+      'inc/b.cmpl',
+    });
+    expect(utf8.decode(found['inc/b.cmpl']!), 'right');
+    expect(lackingFiles({...model, ...found}), isEmpty);
   });
 
   test('names of the data files', () {
