@@ -425,6 +425,38 @@ void main() {
     await finish(t);
   });
 
+  testWidgets('toolbar', (t) async {
+    await start(t);
+    expect(find.widgetWithText(TextButton, 'Öffnen'), findsOneWidget);
+    TextButton save() => t.widget(find.widgetWithText(TextButton, 'Speichern'));
+    expect(save().onPressed, isNull);
+    state.current!.editor.text += '\n# changed';
+    await t.pump();
+    await t.tap(find.widgetWithText(TextButton, 'Speichern'));
+    await until(t, () => state.unsaved.isEmpty);
+    await t.pump();
+    expect(save().onPressed, isNull);
+    await t.tap(find.byTooltip('Weitere Funktionen'));
+    await t.pumpAndSettle();
+    expect(
+      find.widgetWithText(MenuItemButton, 'Über Cmpl Studio'),
+      findsOneWidget,
+    );
+    await shot(t, 'toolbar-more');
+    await t.tapAt(const Offset(700, 600));
+    await t.pumpAndSettle();
+    t.view.physicalSize = const Size(800, 700);
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Öffnen'), findsOneWidget);
+    await shot(t, 'toolbar-narrow');
+    for (final width in [640.0, 999.0, 1000.0, 1100.0]) {
+      t.view.physicalSize = Size(width, 700);
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull, reason: 'width $width');
+    }
+    await finish(t);
+  });
+
   testWidgets('files of a model hidden in the list', (t) async {
     await start(t);
     Finder side(String name) =>

@@ -658,132 +658,206 @@ class MainScreenState extends State<MainScreen> {
     ),
   );
 
-  Widget _bar() => Container(
-    height: 50,
-    color: Ui.surface,
-    padding: const EdgeInsets.symmetric(horizontal: 12),
-    child: Row(
-      spacing: 8,
-      children: [
-        Expanded(
-          child: Row(
-            spacing: 8,
-            children: [
-              const Logo(30),
-              const SizedBox(width: 2),
-              Flexible(
-                child: PopupMenuButton<VoidCallback>(
-                  tooltip: state.directory!,
-                  onSelected: (f) => f(),
-                  itemBuilder: (_) => [
-                    PopupMenuItem(
-                      value: _openFolder,
-                      height: 36,
-                      child: Text(s('project.openFolder')),
-                    ),
-                    PopupMenuItem(
-                      value: _openModel,
-                      height: 36,
-                      child: Text(s('project.openModel')),
-                    ),
-                    if (state.recent.any((r) => r != state.directory)) ...[
-                      const PopupMenuDivider(),
-                      PopupMenuItem(
-                        enabled: false,
-                        height: 30,
-                        child: Text(
-                          s('recent.projects').toUpperCase(),
-                          style: Ui.sectionLabel,
-                        ),
-                      ),
-                    ],
-                    for (final r in state.recent.where(
-                      (r) => r != state.directory,
-                    ))
-                      PopupMenuItem(
-                        value: () => _openRecent(r),
-                        height: 36,
-                        child: Tooltip(message: r, child: Text(p.basename(r))),
-                      ),
-                  ],
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 6,
-                    children: [
-                      Icon(
-                        Icons.folder_outlined,
-                        size: 18,
-                        color: Ui.textSecondary,
-                      ),
-                      Flexible(
-                        child: Text(
-                          state.projectName,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      Icon(
-                        Icons.expand_more,
-                        size: 17,
-                        color: Ui.textSecondary,
-                      ),
-                    ],
-                  ),
+  /// entries of "…" in the toolbar
+  List<List<Command>> _more() {
+    final system = widget.system;
+    return [
+      [
+        Command(s('project.openFolder'), _openFolder),
+        if (_recentMenu() case final m when m.isNotEmpty)
+          Command.menu(s('project.recent'), m),
+        Command(
+          s('file.saveAll'),
+          state.unsaved.isEmpty ? null : () => _save(state.unsaved),
+        ),
+        if (system != null)
+          Command(s('window.new'), () => _try(system.newWindow)),
+      ],
+      [
+        Command(
+          s('check'),
+          state.model == null || state.running
+              ? null
+              : () => state.solve(checkOnly: true),
+        ),
+        if (system?.openShell case final Future<void> Function() shell)
+          Command('CmplShell', () => _try(shell)),
+      ],
+      [Command(s('about'), () => showAbout(context, state))],
+    ];
+  }
+
+  Widget _bar() => LayoutBuilder(
+    builder: (context, size) {
+      final compact = size.maxWidth < 1000; // icons without text
+      Widget tool(IconData icon, String label, VoidCallback? f) => compact
+          ? IconButton(tooltip: label, icon: Icon(icon, size: 19), onPressed: f)
+          : TextButton.icon(
+              style: TextButton.styleFrom(
+                foregroundColor: Ui.text,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
+              icon: Icon(icon, size: 18),
+              label: Text(label),
+              onPressed: f,
+            );
+      const separator = SizedBox(height: 26, child: VerticalDivider(width: 14));
+      final unsaved =
+          (state.currentFile?.dirty ?? false) || (_book?.dirty ?? false);
+      return Container(
+        height: 50,
+        color: Ui.surface,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          children: [
+            const Logo(30),
+            const SizedBox(width: 10),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: ((size.maxWidth - (compact ? 580 : 800)) * 0.6).clamp(
+                  50,
+                  260,
                 ),
               ),
-              IconButton(
-                onPressed: state.unsaved.isEmpty
-                    ? null
-                    : () => _save(state.unsaved),
-                tooltip: s('file.saveAll'),
-                icon: const Icon(Icons.save_outlined, size: 19),
+              child: PopupMenuButton<VoidCallback>(
+                tooltip: state.directory!,
+                onSelected: (f) => f(),
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: _openFolder,
+                    height: 36,
+                    child: Text(s('project.openFolder')),
+                  ),
+                  PopupMenuItem(
+                    value: _openModel,
+                    height: 36,
+                    child: Text(s('project.openModel')),
+                  ),
+                  if (state.recent.any((r) => r != state.directory)) ...[
+                    const PopupMenuDivider(),
+                    PopupMenuItem(
+                      enabled: false,
+                      height: 30,
+                      child: Text(
+                        s('recent.projects').toUpperCase(),
+                        style: Ui.sectionLabel,
+                      ),
+                    ),
+                  ],
+                  for (final r in state.recent.where(
+                    (r) => r != state.directory,
+                  ))
+                    PopupMenuItem(
+                      value: () => _openRecent(r),
+                      height: 36,
+                      child: Tooltip(message: r, child: Text(p.basename(r))),
+                    ),
+                ],
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    Icon(
+                      Icons.folder_outlined,
+                      size: 18,
+                      color: Ui.textSecondary,
+                    ),
+                    Flexible(
+                      child: Text(
+                        state.projectName,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    Icon(Icons.expand_more, size: 17, color: Ui.textSecondary),
+                  ],
+                ),
               ),
-            ],
-          ),
-        ),
-        if (state.models.isNotEmpty)
-          Choice<String?>(
-            value: state.model,
-            tooltip: s('model.choose'),
-            items: {for (final m in state.models) m.name: m.name},
-            onChanged: (v) => _open(v!),
-          ),
-        if (state.solvers.isNotEmpty)
-          Choice<String?>(
-            value: state.solver,
-            tooltip: s('solver.choose'),
-            items: {
-              null: s('solver.model'),
-              for (final x in state.solvers) x: x,
-            },
-            onChanged: (v) => state.solver = v,
-          ),
-        if (state.running)
-          FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: Ui.error,
-              foregroundColor: Ui.onAccent,
             ),
-            onPressed: state.cancelling ? null : state.cancel,
-            icon: const Icon(Icons.stop, size: 18),
-            label: Text(s('stop')),
-          )
-        else
-          FilledButton.icon(
-            onPressed: state.model == null ? null : state.solve,
-            icon: const Icon(Icons.play_arrow, size: 18),
-            label: Text(s('solve')),
-          ),
-        IconButton(
-          onPressed: _settings.action,
-          tooltip: s('settings'),
-          icon: const Icon(Icons.settings_outlined, size: 19),
+            separator,
+            tool(Icons.note_add_outlined, s('file.newShort'), _newFile),
+            tool(Icons.folder_open_outlined, s('open'), _openModel),
+            tool(
+              Icons.save_outlined,
+              s('file.save'),
+              unsaved ? _saveCurrent : null,
+            ),
+            MenuAnchor(
+              builder: (context, menu, _) => IconButton(
+                tooltip: s('more'),
+                icon: const Icon(Icons.more_horiz, size: 20),
+                onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+              ),
+              menuChildren: [
+                for (final (i, g) in _more().indexed) ...[
+                  if (i > 0) const Divider(),
+                  for (final c in g) _menuItem(c),
+                ],
+              ],
+            ),
+            separator,
+            if (state.solvers.isNotEmpty)
+              Choice<String?>(
+                value: state.solver,
+                tooltip: s('solver.choose'),
+                items: {
+                  null: s('solver.model'),
+                  for (final x in state.solvers) x: x,
+                },
+                onChanged: (v) => state.solver = v,
+              ),
+            if (state.solvers.isNotEmpty) const SizedBox(width: 8),
+            if (state.running)
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Ui.error,
+                  foregroundColor: Ui.onAccent,
+                ),
+                onPressed: state.cancelling ? null : state.cancel,
+                icon: const Icon(Icons.stop, size: 18),
+                label: Text(s('stop')),
+              )
+            else
+              FilledButton.icon(
+                onPressed: state.model == null ? null : state.solve,
+                icon: const Icon(Icons.play_arrow, size: 18),
+                label: Text(s('solve')),
+              ),
+            const SizedBox(width: 10),
+            // the model that is solved
+            Expanded(
+              child: state.model == null
+                  ? const SizedBox()
+                  : Align(
+                      alignment: Alignment.centerLeft,
+                      child: Tooltip(
+                        message: s('model.current'),
+                        child: Text(
+                          state.model!,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: Ui.textSecondary),
+                        ),
+                      ),
+                    ),
+            ),
+            IconButton(
+              onPressed: _settings.action,
+              tooltip: s('settings'),
+              icon: const Icon(Icons.settings_outlined, size: 19),
+            ),
+            if (widget.system != null)
+              IconButton(
+                onPressed: () => _try(_openManual),
+                tooltip: s('manual'),
+                icon: const Icon(Icons.help_outline, size: 19),
+              ),
+          ],
         ),
-      ],
-    ),
+      );
+    },
   );
 
   Widget _document() {
