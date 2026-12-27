@@ -19,7 +19,7 @@ Cmpl Studio is part of the CMPL distribution, which is built by `Cmpl2/dist/buil
 - **Results:** objective and statistics, solution as table, list of variables and constraints, messages with a jump to the line, live output of cmpl and the solver.
 - German and English.
 
-`.xlsm` files and creating new Excel files are not supported. The window shows values, fonts and fill colours of a workbook, but no borders, merged cells or charts; they stay in the file.
+`.xlsm` files and creating new Excel files are not supported. The window shows fonts, colours, borders, number formats, alignment, column widths, row heights and merged cells of a workbook, but no charts, pictures, conditional formatting or table styles; they stay in the file.
 
 ## Structure
 

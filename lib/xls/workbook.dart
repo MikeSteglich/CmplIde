@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:excel_plus/excel_plus.dart';
 
 import 'formula.dart';
+import 'layout.dart';
 import 'xlsdata.dart';
 
 typedef CellKey = (String sheet, int row, int col); // 1-based
@@ -55,6 +56,10 @@ class Workbook {
 
   Uint8List bytes;
   final Excel _excel;
+
+  /// Changes concern only contents, so the look stays as it was opened.
+  late final Map<String, SheetLayout> _layouts = readLayout(bytes);
+  SheetLayout layout(String sheet) => _layouts[sheet] ??= SheetLayout();
   final Map<CellKey, String> _original = {}; // formulas in the file
   final Map<CellKey, String?> _stored =
       {}; // formulas in the window with their result in the file
@@ -70,8 +75,6 @@ class Workbook {
   bool get canRedo => _redo.isNotEmpty;
   int rows(String sheet) => _excel[sheet].maxRows;
   int cols(String sheet) => _excel[sheet].maxColumns;
-  double? columnWidth(String sheet, int col) =>
-      _excel[sheet].getColumnWidths[col - 1];
   String sheetName(String s) => s.isEmpty ? sheets.first : s;
 
   static CellIndex _index(CellKey k) =>
@@ -82,7 +85,20 @@ class Workbook {
     return k.$2 > s.maxRows || k.$3 > s.maxColumns ? null : s.cell(_index(k));
   }
 
-  CellStyle? style(CellKey k) => _cell(k)?.cellStyle;
+  CellFormat? format(CellKey k) => layout(k.$1).format(k.$2, k.$3);
+
+  /// kept, because excel_plus copies the whole style with every access
+  final Map<CellKey, NumFormat> _numberFormats = {};
+  NumFormat _numberFormat(CellKey k) => _numberFormats[k] ??=
+      _cell(k)?.cellStyle?.numberFormat ?? NumFormat.standard_0;
+
+  /// Negative numbers in a format such as `0;[Red]-0`.
+  bool isRed(CellKey k) {
+    final code = _numberFormat(k).formatCode;
+    return code.contains('[Red]') &&
+        (num.tryParse(raw(k)) ?? 0) < 0 &&
+        code.split(';').elementAtOrNull(1)?.contains('[Red]') == true;
+  }
 
   String? formula(CellKey k) {
     final v = _cell(k)?.value;
@@ -104,6 +120,11 @@ class Workbook {
   String raw(CellKey k) => _record(k)?.$2 ?? '';
 
   bool isNumber(CellKey k) => _record(k)?.$1 == 'n';
+  bool isBool(CellKey k) => _cell(k)?.value is BoolCellValue;
+  bool isDate(CellKey k) => switch (_cell(k)?.value) {
+    DateCellValue() || DateTimeCellValue() || TimeCellValue() => true,
+    _ => false,
+  };
 
   /// What the cell shows.
   String text(CellKey k) {
@@ -119,11 +140,18 @@ class Workbook {
   String _text(CellKey k) {
     final c = _cell(k), v = c?.value;
     if (c == null || v == null) return '';
-    if (v is! FormulaCellValue) return c.displayText;
-    final r = v.cachedValue ?? '', n = num.tryParse(r);
-    return n == null
-        ? r
-        : (c.cellStyle?.numberFormat ?? NumFormat.standard_0).format(n);
+    final format = _numberFormat(k);
+    final r = v is FormulaCellValue ? v.cachedValue ?? '' : '';
+    final n = switch (v) {
+      DoubleCellValue() => v.value,
+      FormulaCellValue() => num.tryParse(r),
+      _ => null,
+    };
+    if (n == null) return v is FormulaCellValue ? r : c.displayText;
+    // without a format Excel shows about ten digits
+    return format.formatCode == 'General' && n is double && n.isFinite
+        ? _number(double.parse(n.toStringAsPrecision(10)))
+        : format.format(n);
   }
 
   bool isError(CellKey k) {

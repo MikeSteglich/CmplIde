@@ -3,7 +3,6 @@ library;
 
 import 'dart:math';
 
-import 'package:excel_plus/excel_plus.dart' show CellStyle, HorizontalAlign;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -13,8 +12,10 @@ import 'package:two_dimensional_scrollables/two_dimensional_scrollables.dart';
 import '../document.dart';
 import '../i18n/strings.dart';
 import '../xls/formula.dart';
+import '../xls/layout.dart';
 import '../xls/workbook.dart';
 import '../xls/xlsdata.dart';
+import 'cell_lines.dart';
 import 'theme.dart';
 
 /// Cells with a meaning in the XlsData file.
@@ -41,7 +42,11 @@ class SheetView extends StatefulWidget {
 }
 
 class SheetViewState extends State<SheetView> {
-  static const _rowHeight = 24.0, _headerWidth = 48.0;
+  static const _headerHeight = 24.0, _headerWidth = 48.0;
+
+  /// 1.2 times the size in Excel: pixels for a character of the column width, for a point of the row height and for a
+  /// point of the font, which is wider than the one of Excel
+  static const _character = 8.4, _point = 1.6, _fontPoint = 13 / 11;
   static Color get _reference => Color(Ui.dark ? 0xFFE89A5B : 0xFFC4611A);
 
   final _input = TextEditingController();
@@ -61,6 +66,7 @@ class SheetViewState extends State<SheetView> {
   Workbook get _book => _file.workbook;
   Strings get s => widget.strings;
   String get _sheet => _file.sheet ??= _book.sheets.first;
+  SheetLayout get _layout => _book.layout(_sheet);
   CellKey? get _cell => _file.cell;
   bool get _mac => defaultTargetPlatform == TargetPlatform.macOS;
 
@@ -121,7 +127,31 @@ class SheetViewState extends State<SheetView> {
     );
   }
 
+  /// the cell that holds the content of merged cells
+  CellKey _head(CellKey k) {
+    final m = _book.layout(k.$1).merge(k.$2, k.$3);
+    return m == null ? k : (k.$1, m.row1, m.col1);
+  }
+
+  /// the next cell in a direction, beyond merged cells and hidden rows and columns
+  CellKey _next(CellKey k, int down, int right) {
+    final l = _book.layout(k.$1), m = l.merge(k.$2, k.$3);
+    var r = k.$2 + down, c = k.$3 + right;
+    if (m != null) {
+      if (down > 0) r = m.row2 + down;
+      if (right > 0) c = m.col2 + right;
+    }
+    while (down != 0 && r > 1 && r < 1048576 && l.height(r) == 0) {
+      r += down.sign;
+    }
+    while (right != 0 && c > 1 && c < 16384 && l.width(c) == 0) {
+      c += right.sign;
+    }
+    return (k.$1, r.clamp(1, 1048576), c.clamp(1, 16384));
+  }
+
   void _select(CellKey k, {bool extend = false}) {
+    if (!extend) k = _head(k);
     setState(() {
       _editing = false;
       _refFrom = null;
@@ -178,7 +208,7 @@ class SheetViewState extends State<SheetView> {
     }
     final unknown = _book.formula(k) != null && _book.raw(k) == '#NAME?';
     if (move) {
-      _select((k.$1, max(1, k.$2 + down), max(1, k.$3 + right)));
+      _select(_next(k, down, right));
     } else {
       setState(() => _editing = false);
     }
@@ -387,11 +417,7 @@ class SheetViewState extends State<SheetView> {
       final extend =
           h.isShiftPressed && !enter && key != LogicalKeyboardKey.tab;
       final from = extend ? _file.end! : k;
-      _select((
-        k.$1,
-        (from.$2 + step.$1).clamp(1, 1048576),
-        (from.$3 + step.$2).clamp(1, 16384),
-      ), extend: extend);
+      _select(_next(from, step.$1, step.$2), extend: extend);
     } else if (key == LogicalKeyboardKey.home) {
       _select((k.$1, k.$2, 1));
     } else if (key == LogicalKeyboardKey.delete ||
@@ -407,8 +433,8 @@ class SheetViewState extends State<SheetView> {
 
   //*********** cells ************
 
-  double _width(int c) =>
-      ((_book.columnWidth(_sheet, c) ?? 10) * 7.5).clamp(36.0, 420.0);
+  double _width(int c) => _layout.width(c) * _character;
+  double _height(int r) => _layout.height(r) * _point;
 
   void _scrollTo() {
     final k = _file.end;
@@ -430,7 +456,10 @@ class SheetViewState extends State<SheetView> {
       }
     }
 
-    to(_vertical, (k.$2 - 1) * _rowHeight, _rowHeight, _rowHeight);
+    final l = _layout;
+    var y = (k.$2 - 1) * l.rowHeight;
+    l.rows.forEach((r, h) => r < k.$2 ? y += h - l.rowHeight : null);
+    to(_vertical, y * _point, _height(k.$2), _headerHeight);
     var x = 0.0;
     for (var c = 1; c < k.$3; c++) {
       x += _width(c);
@@ -516,6 +545,19 @@ class SheetViewState extends State<SheetView> {
         if (_book.sheetName(r.range.sheet) == sheet) r,
     ];
     final end = _file.end?.$1 == sheet ? _file.end : null;
+    final layout = _layout;
+    final columns =
+        max(
+          max(max(_book.cols(sheet), layout.maxColumn) + 6, 14),
+          (end?.$3 ?? 0) + 3,
+        ) +
+        1;
+    final rows =
+        max(
+          max(max(_book.rows(sheet), layout.maxRow) + 20, 40),
+          (end?.$2 ?? 0) + 10,
+        ) +
+        1;
     return Scrollbar(
       controller: _vertical,
       child: Scrollbar(
@@ -533,20 +575,38 @@ class SheetViewState extends State<SheetView> {
           diagonalDragBehavior: DiagonalDragBehavior.free,
           pinnedColumnCount: 1,
           pinnedRowCount: 1,
-          columnCount:
-              max(max(_book.cols(sheet) + 6, 14), (end?.$3 ?? 0) + 3) + 1,
-          rowCount:
-              max(max(_book.rows(sheet) + 20, 40), (end?.$2 ?? 0) + 10) + 1,
+          columnCount: columns,
+          rowCount: rows,
           columnBuilder: (c) => TableSpan(
             extent: FixedTableSpanExtent(c == 0 ? _headerWidth : _width(c)),
           ),
-          rowBuilder: (_) =>
-              const TableSpan(extent: FixedTableSpanExtent(_rowHeight)),
-          cellBuilder: (context, v) => TableViewCell(
-            child: v.row == 0 || v.column == 0
-                ? _header(v.row, v.column)
-                : _cellBox((sheet, v.row, v.column), ranges),
+          rowBuilder: (r) => TableSpan(
+            extent: FixedTableSpanExtent(r == 0 ? _headerHeight : _height(r)),
           ),
+          cellBuilder: (context, v) {
+            if (v.row == 0 || v.column == 0) {
+              return TableViewCell(child: _header(v.row, v.column));
+            }
+            final m = layout.merge(v.row, v.column);
+            if (m == null && (_height(v.row) == 0 || _width(v.column) == 0)) {
+              return const TableViewCell(child: SizedBox.shrink());
+            }
+            return TableViewCell(
+              rowMergeStart: m?.row1,
+              rowMergeSpan: m == null
+                  ? null
+                  : min(m.row2, rows - 1) - m.row1 + 1,
+              columnMergeStart: m?.col1,
+              columnMergeSpan: m == null
+                  ? null
+                  : min(m.col2, columns - 1) - m.col1 + 1,
+              child: _cellBox(
+                (sheet, m?.row1 ?? v.row, m?.col1 ?? v.column),
+                m,
+                ranges,
+              ),
+            );
+          },
         ),
       ),
     );
@@ -580,33 +640,196 @@ class SheetViewState extends State<SheetView> {
     );
   }
 
-  static Color? _color(String hex) {
-    final n = int.tryParse(hex, radix: 16);
-    return n == null || hex.length < 6
-        ? null
-        : Color(hex.length == 6 ? 0xFF000000 | n : n);
+  static Color? _color(int? c) => c == null ? null : Color(c);
+
+  /// Families the app does not have fall back to its own font.
+  static String? _family(String? name) =>
+      name != null &&
+          RegExp(
+            'courier|consolas|mono|menlo|monaco',
+            caseSensitive: false,
+          ).hasMatch(name)
+      ? 'Roboto Mono'
+      : null;
+
+  TextStyle _textStyle(CellFormat? f, Color? color) => TextStyle(
+    fontSize: (f?.size ?? 11) * _fontPoint,
+    fontFamily: _family(f?.font),
+    color: color,
+    fontWeight: f?.bold ?? false ? FontWeight.w700 : null,
+    fontStyle: f?.italic ?? false ? FontStyle.italic : null,
+    decoration: TextDecoration.combine([
+      if (f?.underline ?? false) TextDecoration.underline,
+      if (f?.strike ?? false) TextDecoration.lineThrough,
+    ]),
+    decorationColor: color,
+    fontFeatures: Ui.tabular,
+  );
+
+  static const _padding = 5.0, _indent = 10.0;
+
+  /// Text longer than its cell continues over the empty cells to its right, as in Excel. Returns its last column.
+  int _reach(CellKey k) {
+    final state = (_book, _book.revision, _book.german, _sheet);
+    if (state != _reachOf) {
+      _reachOf = state;
+      _reaches.clear();
+    }
+    return _reaches[k] ??= _measure(k);
   }
 
-  Widget _cellBox(CellKey k, List<SheetRange> ranges) {
+  final Map<CellKey, int> _reaches = {};
+  Object? _reachOf;
+
+  int _measure(CellKey k) {
+    final f = _book.format(k), l = _layout;
+    if (_book.text(k).isEmpty ||
+        _book.isNumber(k) ||
+        _book.isDate(k) ||
+        _book.isError(k) ||
+        (f?.wrap ?? false) ||
+        (f?.rotation ?? 0) != 0 ||
+        !const {null, 'general', 'left'}.contains(f?.horizontal) ||
+        l.merge(k.$2, k.$3) != null) {
+      return k.$3;
+    }
+    final painter = TextPainter(
+      text: TextSpan(
+        text: _book.text(k),
+        style: DefaultTextStyle.of(context).style.merge(_textStyle(f, null)),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    var rest =
+        painter.width +
+        2 * _padding +
+        (f?.indent ?? 0) * _indent -
+        _width(k.$3);
+    painter.dispose();
+    var c = k.$3;
+    while (rest > 0 &&
+        c < k.$3 + 40 &&
+        _book.text((k.$1, k.$2, c + 1)).isEmpty &&
+        l.merge(k.$2, c + 1) == null) {
+      rest -= _width(++c);
+    }
+    return c;
+  }
+
+  /// column whose text continues over [k], 0 without one
+  int _origin(CellKey k) {
+    if (_book.text(k).isNotEmpty) return 0;
+    for (var c = k.$3 - 1; c > 0 && c > k.$3 - 40; c--) {
+      if (_book.text((k.$1, k.$2, c)).isEmpty) continue;
+      return _reach((k.$1, k.$2, c)) >= k.$3 ? c : 0;
+    }
+    return 0;
+  }
+
+  Widget _content(CellKey k, CellFormat? f, Color? fill) {
     final editing = _editing && k == _cell;
-    final CellStyle? style = _book.style(k);
     final text = editing ? _input.text : _book.text(k);
-    final r = ranges.where((r) => r.range.contains(k.$2, k.$3)).firstOrNull;
-    final fill = style?.fillPattern == null
-        ? null
-        : _color(style!.backgroundColor.colorHex);
-    final align = editing
-        ? Alignment.centerLeft
-        : switch (style?.horizontalAlignment) {
-            HorizontalAlign.Right => Alignment.centerRight,
-            HorizontalAlign.Center => Alignment.center,
+    if (text.isEmpty) return const SizedBox.expand();
+    final number = !editing && _book.isNumber(k), error = _book.isError(k);
+    final x = editing
+        ? -1.0
+        : switch (f?.horizontal) {
+            'left' || 'fill' || 'justify' || 'distributed' => -1.0,
+            'right' => 1.0,
+            'center' || 'centerContinuous' => 0.0,
             _ =>
-              _book.isNumber(k) ? Alignment.centerRight : Alignment.centerLeft,
+              _book.isBool(k) || error
+                  ? 0.0
+                  : number || _book.isDate(k)
+                  ? 1.0
+                  : -1.0,
           };
-    final line = BorderSide(color: Ui.border);
+    final y = switch (f?.vertical) {
+      'top' || 'justify' => -1.0,
+      'center' || 'distributed' => 0.0,
+      _ => 1.0,
+    };
+    final wrap = !editing && (f?.wrap ?? false);
+    final angle = editing ? 0 : f?.rotation ?? 0;
+    Widget w = Text(
+      angle == 255
+          ? text.characters.join('\n')
+          : wrap
+          ? text
+          : text.replaceAll('\n', ' '),
+      maxLines: wrap || angle == 255 ? null : 1,
+      softWrap: wrap,
+      overflow: TextOverflow.visible,
+      textAlign: x < 0
+          ? TextAlign.left
+          : x > 0
+          ? TextAlign.right
+          : TextAlign.center,
+      style: _textStyle(
+        f,
+        error
+            ? Ui.error
+            : _book.isRed(k)
+            ? Ui.cellText(const Color(0xFFFF0000), fill)
+            : Ui.cellText(_color(f?.color), fill),
+      ),
+    );
+    if (angle == 90 || angle == -90) {
+      w = RotatedBox(quarterTurns: angle == 90 ? 3 : 1, child: w);
+    } else if (angle != 0 && angle != 255) {
+      w = Transform.rotate(angle: -angle * pi / 180, child: w);
+    } else if (number && !wrap) {
+      // all digits stay visible in a narrow column
+      w = FittedBox(fit: BoxFit.scaleDown, child: w);
+    }
+    final indent = (f?.indent ?? 0) * _indent;
+    final reach = _reach(k);
+    var over = 0.0;
+    for (var c = k.$3 + 1; c <= reach; c++) {
+      over += _width(c);
+    }
+    final box = Padding(
+      padding: EdgeInsets.fromLTRB(
+        _padding + (x < 0 ? indent : 0),
+        1,
+        _padding + (x > 0 ? indent : 0),
+        y > 0 ? 3 : 1,
+      ),
+      child: Align(alignment: Alignment(x, y), child: w),
+    );
+    return LayoutBuilder(
+      builder: (context, size) => OverflowBox(
+        alignment: Alignment.centerLeft,
+        minWidth: size.maxWidth + over,
+        maxWidth: size.maxWidth + over,
+        child: ClipRect(
+          child: number || wrap || angle != 0
+              ? box
+              : OverflowBox(
+                  alignment: Alignment(x, 0),
+                  maxWidth: double.infinity,
+                  minWidth: size.maxWidth + over,
+                  child: box,
+                ),
+        ),
+      ),
+    );
+  }
+
+  Widget _cellBox(CellKey k, Merge? merge, List<SheetRange> ranges) {
+    final l = _layout, f = _book.format(k);
+    final row2 = merge?.row2 ?? k.$2, col2 = merge?.col2 ?? k.$3;
+    final r = ranges.where((r) => r.range.contains(k.$2, k.$3)).firstOrNull;
+    final fill = _color(f?.fill);
     // the outline of a range stays visible in cells with their own colour
     BorderSide side(bool edge) =>
         edge ? BorderSide(color: r!.color, width: 1.5) : BorderSide.none;
+    final next = l.format(k.$2, col2 + 1), below = l.format(row2 + 1, k.$3);
+    // text continuing over the edge hides the line there
+    final from = merge != null ? 0 : _origin(k);
+    final through =
+        merge == null && _reach(from == 0 ? k : (k.$1, k.$2, from)) > k.$3;
     return MouseRegion(
       onEnter: (_) => _over(k),
       child: Listener(
@@ -618,11 +841,8 @@ class SheetViewState extends State<SheetView> {
           }
         },
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 5),
-          alignment: align,
           decoration: BoxDecoration(
             color: _book.isError(k) ? Ui.errorLight : fill ?? r?.fill,
-            border: Border(right: line, bottom: line),
           ),
           foregroundDecoration: k == _cell
               ? BoxDecoration(border: Border.all(color: Ui.accent, width: 2))
@@ -636,28 +856,33 @@ class SheetViewState extends State<SheetView> {
                       ? null
                       : Border(
                           top: side(k.$2 == r.range.row1),
-                          bottom: side(k.$2 == r.range.row2),
+                          bottom: side(row2 == r.range.row2),
                           left: side(k.$3 == r.range.col1),
-                          right: side(k.$3 == r.range.col2),
+                          right: side(col2 == r.range.col2),
                         ),
                 ),
-          child: Text(
-            text,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.clip,
-            style: TextStyle(
-              fontSize: 13,
-              color: _book.isError(k)
-                  ? Ui.error
-                  : Ui.cellText(
-                      _color(style?.fontColor.colorHex ?? ''),
-                      fill ?? r?.fill,
-                    ),
-              fontWeight: style?.isBold ?? false ? FontWeight.w600 : null,
-              fontStyle: style?.isItalic ?? false ? FontStyle.italic : null,
-              fontFeatures: Ui.tabular,
+          child: CustomPaint(
+            painter: CellLines(
+              left: k.$3 == 1 ? f?.left : null,
+              top: k.$2 == 1 ? f?.top : null,
+              right: CellLines.stronger(
+                l.format(k.$2, col2)?.right,
+                next?.left,
+              ),
+              bottom: CellLines.stronger(
+                l.format(row2, k.$3)?.bottom,
+                below?.top,
+              ),
+              corner: CellLines.stronger(
+                l.format(row2 + 1, k.$3 - 1)?.right,
+                below?.left,
+              ),
+              grid: l.grid ? Ui.border : null,
+              // as in Excel, a colour covers the grid
+              gridRight: !through && fill == null && next?.fill == null,
+              gridBottom: fill == null && below?.fill == null,
             ),
+            child: _content(k, f, fill ?? r?.fill),
           ),
         ),
       ),
