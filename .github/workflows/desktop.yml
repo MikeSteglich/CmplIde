@@ -1,8 +1,8 @@
-# Cmpl Studio with CMPL for Windows, Linux and macOS (Apple silicon), each built and tested on its own system
+# Cmpl Studio with CMPL for Windows, Linux and macOS (Apple silicon and Intel), each built and tested on its own system
 # (Cmpl2/dist/buildDist.py, branch DevCmpl3).
 #
 # Started by hand (Actions -> Desktop builds, once this file is on the default branch) or by a push whose commit
-# message names the systems, e.g. [build linux] or [build windows macos]. The macOS app is
+# message names the systems, e.g. [build linux] or [build macos macos-intel]. The macOS app is
 # signed and notarized when the secrets named in the README are set.
 name: Desktop builds
 
@@ -11,7 +11,7 @@ on:
     inputs:
       systems:
         description: Systems to build
-        default: linux windows macos
+        default: linux windows macos macos-intel
   push:
     branches-ignore: [main, old]
 
@@ -34,11 +34,13 @@ jobs:
           import json, os, re
           text = os.environ['TEXT']
           if os.environ['BY_HAND'] != 'true':
-              text = ' '.join(re.findall(r'\[build ([a-z ]+)\]', text))
+              text = ' '.join(re.findall(r'\[build ([a-z -]+)\]', text))
           systems = {
               'linux': {'name': 'Linux', 'os': 'ubuntu-22.04', 'file': '*.tar.gz', 'args': ''},
               'windows': {'name': 'Windows', 'os': 'windows-latest', 'file': '*.zip', 'args': ''},
               'macos': {'name': 'macOS', 'os': 'macos-15', 'file': '*.dmg', 'args': '--dmg'},
+              # built on an Intel runner - the app itself is universal, cmpl and cmplStarter are not
+              'macos-intel': {'name': 'macOS-Intel', 'os': 'macos-15-intel', 'file': '*.dmg', 'args': '--dmg'},
           }
           print('include=' + json.dumps([v for k, v in systems.items() if k in text.split()]))
           PY

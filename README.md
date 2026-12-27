@@ -83,7 +83,7 @@ The Xcode build phase **Bundle CMPL Runtime** (Release only) calls the bundler `
 
 ### Builds on GitHub
 
-`.github/workflows/desktop.yml` builds and tests the distribution for Windows, Linux and macOS (Apple silicon) with the branch DevCmpl3 of Cmpl2, without cmplServer. A push builds only the systems named in the commit message, e.g. `[build linux]` or `[build windows macos]`; by hand it is started under Actions. The results are attached to the run.
+`.github/workflows/desktop.yml` builds and tests the distribution for Windows, Linux and macOS (Apple silicon and Intel, one `.dmg` each) with the branch DevCmpl3 of Cmpl2, without cmplServer. A push builds only the systems named in the commit message, e.g. `[build linux]` or `[build macos macos-intel]`; by hand it is started under Actions. The results are attached to the run.
 
 The macOS app comes as a `.dmg` to drag it to Applications. With these secrets of the repository (the same as in LogisticsLabApp) it is signed with a Developer ID and notarized by Apple, without them it is signed ad hoc and macOS blocks it after a download:
 
