@@ -85,6 +85,14 @@ The Xcode build phase **Bundle CMPL Runtime** (Release only) calls the bundler `
 
 `.github/workflows/desktop.yml` builds and tests the distribution for Windows, Linux and macOS (Apple silicon) with the branch DevCmpl3 of Cmpl2, without cmplServer. A push builds only the systems named in the commit message, e.g. `[build linux]` or `[build windows macos]`; by hand it is started under Actions. The results are attached to the run.
 
+The macOS app comes as a `.dmg` to drag it to Applications. With these secrets of the repository (the same as in LogisticsLabApp) it is signed with a Developer ID and notarized by Apple, without them it is signed ad hoc and macOS blocks it after a download:
+
+| Secret | |
+|---|---|
+| `MACOS_CERTIFICATE`, `MACOS_CERTIFICATE_PASSWORD` | certificate "Developer ID Application" with its private key as `.p12`, base64, and its password |
+| `MACOS_SIGN_IDENTITY` | `Developer ID Application: <name> (<team id>)` |
+| `NOTARY_KEY`, `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID` | API key of App Store Connect (`AuthKey_….p8`, base64), its key id and issuer id |
+
 ## macOS permissions
 
 - **Excel:** neither Cmpl Studio nor `cmpl` (branch DevCmpl3) needs Excel for `%xlsdata`. An older `cmpl` started in a terminal reads it via xlwings, which controls Microsoft Excel with Apple Events.

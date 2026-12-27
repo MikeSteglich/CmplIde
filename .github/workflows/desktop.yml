@@ -2,8 +2,8 @@
 # (Cmpl2/dist/buildDist.py, branch DevCmpl3).
 #
 # Started by hand (Actions -> Desktop builds, once this file is on the default branch) or by a push whose commit
-# message names the systems, e.g. [build linux] or [build windows macos]. The repository is private: every run costs
-# Actions minutes, those of macOS count most.
+# message names the systems, e.g. [build linux] or [build windows macos]. The macOS app is
+# signed and notarized when the secrets named in the README are set.
 name: Desktop builds
 
 on:
@@ -48,7 +48,9 @@ jobs:
     if: needs.systems.outputs.include != '[]'
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 90
+    env:
+      HAS_SIGNING: ${{ secrets.MACOS_CERTIFICATE != '' && secrets.NOTARY_KEY != '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -99,6 +101,35 @@ jobs:
           path: Cmpl2/dist/cache/highs-*-macos*-universal
           key: highs-macOS-${{ hashFiles('Cmpl2/dist/buildDist.py') }}
 
+      # as in LogisticsLabApp, with the same secrets: the certificate in a temporary keychain, the API key of App Store
+      # Connect for notarytool as the profile cmpl-notary - removed at the end. Without the secrets signed ad hoc.
+      - name: macOS - certificate and notarization
+        if: runner.os == 'macOS' && env.HAS_SIGNING == 'true'
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          kc="$RUNNER_TEMP/signing.keychain-db"
+          kp="$(openssl rand -base64 24)"
+          security create-keychain -p "$kp" "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$kp" "$kc"
+          echo "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kp" "$kc" > /dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          security default-keychain -s "$kc"
+          echo "$NOTARY_KEY" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+          xcrun notarytool store-credentials cmpl-notary --key "$RUNNER_TEMP/notary.p8" \
+            --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID" --keychain "$kc"
+          rm "$RUNNER_TEMP/notary.p8"
+          echo "SIGN_IDENTITY=$MACOS_SIGN_IDENTITY" >> "$GITHUB_ENV"
+
       - name: Build and test the distribution
         working-directory: Cmpl2
         env:
@@ -108,7 +139,9 @@ jobs:
             msys=$(cygpath -u "$MSYS2_LOCATION")
             export PATH="$msys/ucrt64/bin:$PATH:$msys/usr/bin"
           fi
-          python dist/buildDist.py --no-server ${{ matrix.args }} 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+          args=(--no-server)
+          if [ -n "${SIGN_IDENTITY:-}" ]; then args+=(--sign "$SIGN_IDENTITY" --notarize cmpl-notary); fi
+          python dist/buildDist.py "${args[@]}" ${{ matrix.args }} 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
 
       # one test file after the other: a test of cancelling looks at the running processes
       - name: Tests of the app with this CMPL
@@ -157,6 +190,10 @@ jobs:
         env:
           PYTHONIOENCODING: utf-8
         run: python3 CmplIde/.github/show_error.py || python CmplIde/.github/show_error.py
+
+      - name: macOS - remove the certificate
+        if: always() && runner.os == 'macOS' && env.HAS_SIGNING == 'true'
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
 
       - uses: actions/upload-artifact@v4
         if: always()
