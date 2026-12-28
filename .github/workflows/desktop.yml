@@ -177,14 +177,20 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           zip -qj plan.cmplz CmplIde/assets/example/transport.cmpl CmplIde/assets/example/transport.cdat
-          xdg-mime query filetype plan.cmplz | tee /dev/stderr | grep -qx application/x-cmpl-bundle
-          xdg-mime query default application/x-cmpl-bundle | tee /dev/stderr | grep -qx org.coliop.cmpl_ide.desktop
-          xdg-mime query filetype CmplIde/assets/example/transport.cmpl | tee /dev/stderr | grep -qx text/x-cmpl
-          xdg-mime query default text/x-cmpl | tee /dev/stderr | grep -qx org.coliop.cmpl_ide.desktop
+          # the type as file managers see it; xdg-mime asks "file" without a desktop, which only looks at the content
+          is() { echo "$1: $2"; [ "$2" = "$3" ] || { echo "::error::$1: $2 instead of $3"; exit 1; }; }
+          type() { gio info -a standard::content-type "$1" | awk '/content-type:/{print $2}'; }
+          model=CmplIde/assets/example/transport.cmpl
+          is bundle "$(type plan.cmplz)" application/x-cmpl-bundle
+          is model "$(type $model)" text/x-cmpl
+          is "program of bundles" "$(xdg-mime query default application/x-cmpl-bundle)" org.coliop.cmpl_ide.desktop
+          is "program of models" "$(xdg-mime query default text/x-cmpl)" org.coliop.cmpl_ide.desktop
           xvfb-run -s "-screen 0 1400x900x24" bash -c '
             gio open plan.cmplz; sleep 15
             import -window root "$GITHUB_WORKSPACE/start-linux-bundle.png"
-            pgrep -af "plan.cmplz" && pkill -f "plan.cmplz"'
+            pgrep -ax "Cmpl Studio" > running.txt; pkill -x "Cmpl Studio"; true'
+          cat running.txt
+          grep -q plan.cmplz running.txt || { echo "::error::The bundle was not opened: $(cat running.txt)"; ps -ef | tail -30; exit 1; }
 
       - name: Windows - start the app
         if: ${{ !cancelled() && runner.os == 'Windows' }}
