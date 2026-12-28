@@ -43,7 +43,7 @@ class _SettingsState extends State<_Settings> {
 
   /// the address in the field, empty: the server of the page
   String get _address {
-    final url = _url.text.trim();
+    final url = RemoteBackend.typedUrl(_url.text);
     return url.isEmpty ? state.pageServer ?? '' : url;
   }
 
@@ -59,7 +59,14 @@ class _SettingsState extends State<_Settings> {
     if (!typed) _key.text = _stored;
   });
 
+  static const _publicServer = 'https://cmplstudio.de';
+
   bool _check({required bool needed}) {
+    // the address shown in the empty field is meant
+    if (needed && _address.isEmpty) {
+      _url.text = _publicServer;
+      _urlChanged('');
+    }
     final url = _address, u = Uri.tryParse(url);
     final ok = url.isEmpty
         ? !needed
@@ -188,7 +195,7 @@ class _SettingsState extends State<_Settings> {
                     controller: _url,
                     autocorrect: false,
                     decoration: InputDecoration(
-                      hintText: state.pageServer ?? 'https://cmplstudio.de',
+                      hintText: state.pageServer ?? _publicServer,
                       helperText: state.pageServer == null
                           ? null
                           : s('settings.urlHint', {'url': state.pageServer!}),

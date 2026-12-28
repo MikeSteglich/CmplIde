@@ -159,6 +159,24 @@ void main() {
       expect((r.messages?.status, r.solutions), ('normal', null));
     });
 
+    test(
+      'check knows all functions, needs cmpl from 28 December 2026',
+      () async {
+        final run = await backend.solve(
+          request(
+            'par: a := sqrt(4) + exp(1) + sin(0); s := set(1, 2); '
+            'f := format("%d", 3); o := class.construct(1);\n'
+            'var: x[s]: real[0..10];\n'
+            'obj: x[1] -> max;\n'
+            'con: ln(x[1]) <= 2; sos.sos1(x[]);\n',
+            check: true,
+          ),
+        );
+        final r = await run.result;
+        expect(r.messages?.messages.map((m) => m.description), isEmpty);
+      },
+    );
+
     test('a broken end is noticed', () async {
       final fake = File('${dir.path}/home/bin/cmpl')
         ..createSync(recursive: true);

@@ -1,6 +1,7 @@
 /// Computing on a CMPL server. With the environment variables CMPL_TEST_SERVER and CMPL_TEST_KEY for a real one.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -62,6 +63,60 @@ void main() {
     ]) {
       expect('${RemoteBackend.apiUrl(a)}', 'https://a.org/v1/');
     }
+  });
+
+  test('address as typed or pasted', () {
+    for (final (typed, url) in [
+      ('https://a.org', 'https://a.org'),
+      (' https://a.org\n', 'https://a.org'),
+      ('\u200Bhttps://a.org\uFEFF', 'https://a.org'),
+      ('a.org', 'https://a.org'),
+      ('a.org:8080/v1', 'https://a.org:8080/v1'),
+      ('localhost:8008', 'http://localhost:8008'),
+      ('http://a.org', 'http://a.org'),
+      ('https:/a.org', 'https:/a.org'),
+      (' ', ''),
+    ]) {
+      expect(RemoteBackend.typedUrl(typed), url);
+    }
+  });
+
+  testWidgets('server in the settings of the desktop app', (t) async {
+    SharedPreferences.setMockInitialValues({'language': 'en'});
+    final state = (await t.runAsync(
+      () => AppState.create(backend: LocalBackend(null), files: LocalFiles()),
+    ))!;
+    await t.pumpWidget(const MaterialApp(home: Scaffold()));
+    unawaited(showSettings(t.element(find.byType(Scaffold)), state));
+    await t.pumpAndSettle();
+    final url = find.byType(TextField).first, key = find.byType(TextField).last;
+    Future<void> check() async {
+      await t.runAsync(() async {
+        await t.tap(find.text('Test connection'));
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await t.pumpAndSettle();
+    }
+
+    final bad = find.textContaining('has to start with');
+    await t.enterText(url, 'ftp://a.org');
+    await check();
+    expect(bad, findsOneWidget);
+    // without https://, with blanks
+    await t.enterText(url, ' 127.0.0.1:1 ');
+    await check();
+    expect(bad, findsNothing);
+    expect(find.textContaining('127.0.0.1:1'), findsWidgets);
+    // the address shown in the empty field; nothing is sent in a test
+    await t.enterText(url, '');
+    await t.enterText(key, 'a-key');
+    await check();
+    expect(bad, findsNothing);
+    expect(t.widget<TextField>(url).controller!.text, 'https://cmplstudio.de');
+    expect(t.widget<TextField>(key).controller!.text, 'a-key');
+    await t.runAsync(() => t.tap(find.text('OK')));
+    await t.pumpAndSettle();
+    expect((state.serverUrl, state.apiKey), ('https://cmplstudio.de', 'a-key'));
   });
 
   test('each server has its own key', () async {

@@ -393,7 +393,7 @@ void main() {
       of: find.byType(AlertDialog),
       matching: find.byType(TextField),
     );
-    await t.enterText(fields.first, 'server');
+    await t.enterText(fields.first, 'ftp://server');
     await t.enterText(fields.last, 'key-1');
     await t.tap(find.text('OK'));
     await t.pumpAndSettle();

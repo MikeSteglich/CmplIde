@@ -26,6 +26,17 @@ class RemoteBackend implements Backend {
       _client = client ?? http.Client();
 
   /// https://server and https://server/v1/ mean the same
+  /// The address as typed or pasted: without blanks and invisible characters, https:// if nothing else is said.
+  static String typedUrl(String text) {
+    final url = text.replaceAll(
+      RegExp('[\\s\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]'),
+      '',
+    );
+    if (url.isEmpty || RegExp(r'^https?:|://').hasMatch(url)) return url;
+    final own = RegExp(r'^(localhost|127\.0\.0\.1)(?=[:/]|$)').hasMatch(url);
+    return '${own ? 'http' : 'https'}://$url';
+  }
+
   static Uri apiUrl(String url) {
     var s = url.trim();
     while (s.endsWith('/')) {
