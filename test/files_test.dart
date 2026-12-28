@@ -89,7 +89,10 @@ void main() {
   Future<void> settle(WidgetTester t) async {
     for (var i = 0; i < 120; i++) {
       await t.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        // files take longer on Windows, above all with a virus scanner
+        () => Future<void>.delayed(
+          Duration(milliseconds: Platform.isWindows ? 15 : 5),
+        ),
       );
       await t.pump(const Duration(milliseconds: 20));
     }

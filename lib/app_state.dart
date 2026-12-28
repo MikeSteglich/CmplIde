@@ -643,6 +643,7 @@ class AppState extends ChangeNotifier {
     currentBook = null;
     model = null;
     _closedData.clear();
+    _closedModels.clear();
     _clearResults();
   }
 
@@ -801,12 +802,6 @@ class AppState extends ChangeNotifier {
             name;
 
   final Map<String, String> _xlsTexts = {}; // of files that are not open
-
-  /// texts of the XlsData files of [model]
-  Map<String, String> xlsTexts(String model) => {
-    for (final f in filesOf(model))
-      if (kindOfFile(f) == FileKind.xls) f: ?documents[f]?.text ?? _xlsTexts[f],
-  };
 
   /// Excel files of the folder
   List<String> excelFiles = const [];
@@ -1130,11 +1125,61 @@ class AppState extends ChangeNotifier {
 
   final Map<String, (DateTime?, CmplData)> _closedData = {};
 
+  /// texts of models that are not open and belong to another one by %include
+  final Map<String, (DateTime?, String)> _closedModels = {};
+
+  /// Names the model [name] has from other files: from its data and included files, and from the models that include it.
+  Map<String, CmplName> namesFrom(String name) {
+    final around = models.where(
+      (m) => m.name != name && m.shown.contains(name),
+    );
+    final result = <String, CmplName>{};
+    for (final f in {
+      for (final m in [...models.where((m) => m.name == name), ...around]) ...{
+        m.name,
+        ...m.shown,
+        for (final i in m.files)
+          ...?models.where((x) => x.name == i).firstOrNull?.files,
+      },
+    }) {
+      if (f == name) continue;
+      final text = documents[f]?.text ?? _closedModels[f]?.$2;
+      final list = switch (kindOfFile(f)) {
+        FileKind.data => namesOfData(f, documents[f]?.data ?? dataOf(f)),
+        FileKind.xls => namesOfXls(f, documents[f]?.text ?? _xlsTexts[f]),
+        FileKind.model when text != null => namesOfModel(text, f),
+        _ => const <CmplName>[],
+      };
+      for (final n in list) {
+        result.putIfAbsent(n.name, () => n);
+      }
+    }
+    return result;
+  }
+
   /// content of a data file that is not open, for the suggestions; it is read in the background
   CmplData? dataOf(String name) => _closedData[name]?.$2;
 
   Future<void> _readData(String dir) async {
-    for (final f in models.expand((m) => m.files).toSet()) {
+    var changed = false;
+    for (final m in models) {
+      final included = m.shown.where((f) => kindOfFile(f) == FileKind.model);
+      if (included.isEmpty) continue;
+      for (final f in {m.name, ...included}) {
+        if (documents.containsKey(f) || missing.contains(f)) continue;
+        try {
+          final time = await files.modified(dir, f);
+          if (_closedModels[f] case final old? when old.$1 == time) continue;
+          final text = (await files.read(dir, f)).text;
+          if (dir != directory) return;
+          _closedModels[f] = (time, text);
+          changed = true;
+        } catch (_) {
+          _closedModels.remove(f);
+        }
+      }
+    }
+    for (final f in models.expand((m) => m.shown).toSet()) {
       if (kindOfFile(f) != FileKind.data ||
           documents.containsKey(f) ||
           missing.contains(f))
@@ -1145,10 +1190,12 @@ class AppState extends ChangeNotifier {
         final d = CmplData.parse((await files.read(dir, f)).text);
         if (dir != directory) return;
         _closedData[f] = (time, d);
+        changed = true;
       } catch (_) {
         _closedData.remove(f);
       }
     }
+    if (changed && dir == directory) notifyListeners();
   }
 
   Future<void> open(String name) async {

@@ -9,6 +9,7 @@ import 'package:re_editor/re_editor.dart';
 import 'backend/files.dart';
 import 'model/cmpl_data.dart';
 import 'model/cmpl_model.dart';
+import 'ui/model_colours.dart';
 import 'xls/workbook.dart';
 
 /// File of the project shown in the window.
@@ -120,7 +121,10 @@ class Document extends OpenFile {
   @override
   final String name;
   final FileKind kind;
-  final CodeLineEditingController editor;
+  late final CodeLineEditingController editor;
+
+  /// of a model; data files are coloured by the editor itself
+  final ModelColours? colours;
   final CodeScrollController scroll = CodeScrollController();
   late final CodeFindController find = CodeFindController(editor);
   FileText _file;
@@ -137,10 +141,13 @@ class Document extends OpenFile {
   Document(this.name, this._file, DateTime? time)
     : kind = kindOfFile(name),
       table = const {FileKind.data, FileKind.xls}.contains(kindOfFile(name)),
-      editor = CodeLineEditingController.fromText(
-        _file.text,
-        const CodeLineOptions(indentSize: 4),
-      ) {
+      colours = kindOfFile(name) == FileKind.model ? ModelColours() : null {
+    editor = CodeLineEditingController(
+      codeLines: _file.text.codeLines,
+      options: const CodeLineOptions(indentSize: 4),
+      spanBuilder: colours?.span,
+    );
+    colours?.editor = editor;
     modified = time;
     _savedLines = editor.codeLines;
     _lines = _savedLines;

@@ -4,6 +4,7 @@ library;
 import 'package:path/path.dart' as p;
 
 import 'cmpl_data.dart';
+import 'cmpl_syntax.dart';
 
 enum FileKind { model, data, xls, excel, other }
 
@@ -143,100 +144,36 @@ String renameData(String text, String Function(String name) rename) {
 /// Name with its origin, for the suggestions while typing.
 class CmplName {
   final String name;
-  final String kind; // set, parameter, name, keyword
+  final String kind; // set, parameter, variable, line
   final String origin; // file name, empty in the model itself
   const CmplName(this.name, this.kind, this.origin);
+
+  Meaning get meaning => Meaning.values.byName(kind);
 }
 
-const cmplKeywords = [
-  ...['var', 'obj', 'con', 'par'],
-  ...[
-    'real',
-    'integer',
-    'binary',
-    'string',
-    'set',
-    'sum',
-    'max',
-    'min',
-    'in',
-    'of',
-    'len',
-    'defset',
-    'type',
-    'echo',
-  ],
-  ...[
-    'default',
-    'break',
-    'continue',
-    'repeat',
-    'return',
-    'div',
-    'mod',
-    'format',
-    'ordered',
-    'count',
-    'prod',
-  ],
-  ...[
-    'true',
-    'false',
-    'null',
-    'inf',
-    'initial',
-    'extern',
-    'local',
-    'const',
-    'assert',
-    'error',
-    'exp',
-    'sqrt',
-    'abs',
-  ],
+/// names defined in the model [text]; [file]: its name, if it is another one
+List<CmplName> namesOfModel(String text, [String file = '']) => [
+  for (final e in ModelSyntax(text).names.entries)
+    CmplName(e.key, e.value.name, file),
 ];
 
-final _defined = RegExp(
-  r'(?:^|[{;:|,])\s*([A-Za-z_]\w*)\s*(?:\[[^\]\n]*\])?\s*(?::=|:|\s+in\b)',
-  multiLine: true,
-);
+/// names in a file with CmplData
+List<CmplName> namesOfData(String file, CmplData? data) => [
+  for (final e in data?.elements ?? const <DataElement>[])
+    CmplName(e.name, e.kind == DataKind.set ? 'set' : 'parameter', file),
+];
 
-/// names defined in the model and in its data files [data]: file name and content
-List<CmplName> namesOfModel(
-  String text,
-  Map<String, CmplData> data, [
-  Map<String, String> xls = const {},
-]) {
-  final result = <String, CmplName>{};
-  xls.forEach((file, xdat) {
-    for (final m
-        in RegExp(
-          r'^[ \t]*%?([A-Za-z_]\w*)\s*(\[[^\]\n]*\])?(\s+set\b[^<\n]*)?\s*<',
-          multiLine: true,
-        ).allMatches(
-          xdat
-              .split(RegExp(r'^[ \t]*(@output|output\s*$)', multiLine: true))
-              .first,
-        )) {
-      if (m[1] == 'file' || m[1] == 'sheet') continue;
-      result[m[1]!] = CmplName(m[1]!, m[3] == null ? 'parameter' : 'set', file);
-    }
-  });
-  data.forEach((file, d) {
-    for (final e in d.elements) {
-      result[e.name] = CmplName(
-        e.name,
-        e.kind == DataKind.set ? 'set' : 'parameter',
-        file,
-      );
-    }
-  });
-  for (final m in _defined.allMatches(withoutComments(text))) {
-    final n = m[1]!;
-    if (!cmplKeywords.contains(n)) {
-      result.putIfAbsent(n, () => CmplName(n, 'name', ''));
-    }
-  }
-  return result.values.toList()
-    ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-}
+/// names an XlsData file [xdat] gives to the model
+List<CmplName> namesOfXls(String file, String? xdat) => [
+  for (final m
+      in RegExp(
+        r'^[ \t]*%?([A-Za-z_]\w*)\s*(\[[^\]\n]*\])?(\s+set\b[^<\n]*)?\s*<',
+        multiLine: true,
+      ).allMatches(
+        (xdat ?? '')
+            .split(RegExp(r'^[ \t]*(@output|output\s*$)', multiLine: true))
+            .first,
+      ))
+    if (m[1] != 'file' && m[1] != 'sheet')
+      CmplName(m[1]!, m[3] == null ? 'parameter' : 'set', file),
+];

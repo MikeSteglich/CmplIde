@@ -12,6 +12,7 @@ import '../document.dart';
 import '../model/cmpl_data.dart';
 import '../model/cmpl_model.dart';
 import '../model/cmpl_result.dart';
+import '../model/cmpl_syntax.dart';
 import 'theme.dart';
 
 final _numberMode = Mode(
@@ -20,58 +21,56 @@ final _numberMode = Mode(
   relevance: 0,
 );
 
-final cmplLanguage = Mode(
-  name: 'CMPL',
-  keywords: {
-    'keyword':
-        'var obj con par sum prod in of default break continue repeat return div mod and or not len defset '
-        'max min echo format count ordered assert error type cast exp sqrt abs ln lg ld sin cos tan',
-    'type': 'real integer binary string set int',
-    'literal': 'true false null inf invalid',
-    'built_in': 'class const ref public extern local initial val',
-  },
-  contains: [
-    Mode(scope: 'comment', begin: r'/\*', end: r'\*/'),
-    Mode(scope: 'comment', begin: '//', end: r'$'),
-    Mode(scope: 'comment', begin: '#', end: r'$'),
-    Mode(scope: 'meta', begin: r'^\s*%\w+'),
-    Mode(scope: 'string', begin: '"', end: '"'),
-    _numberMode,
-  ],
-);
-
 final cdatLanguage = _dataLanguage('CmplData');
 final xdatLanguage = _dataLanguage('XlsData', [
-  Mode(scope: 'keyword', begin: r'^\s*(@\w+|(source|input|output)\s*$)'),
-  Mode(scope: 'meta', begin: r'^[ \t]*[A-Za-z_][^\n<]*(?=<)'),
+  Mode(scope: 'directive', begin: r'^\s*(@\w+|(source|input|output)\s*$)'),
+  Mode(scope: 'directive', begin: r'^[ \t]*%?(file|sheet)\b(?=[^<\n]*<)'),
+  ..._heads(r'^[ \t]*%?[A-Za-z_$][\w.]*'),
 ]);
+
+/// names of sets and parameters
+List<Mode> _heads(String name) => [
+  Mode(scope: 'set', begin: '$name(?=[^<"\\n]*\\bset\\b[^<\\n]*<)'),
+  Mode(scope: 'parameter', begin: '$name(?=[^<\\n]*<)'),
+];
 
 Mode _dataLanguage(String name, [List<Mode> more = const []]) => Mode(
   name: name,
   contains: [
     ...more,
     Mode(scope: 'comment', begin: r'^\s*#', end: r'$'),
-    Mode(scope: 'meta', begin: r'^\s*%[^\s\[<]+'),
-    Mode(scope: 'meta', begin: plainHead),
-    Mode(scope: 'keyword', begin: r'\b(set|indices)\b(?=[^<>]*<)'),
-    Mode(scope: 'string', begin: '"', end: '"'),
-    Mode(scope: 'string', begin: "'", end: "'"),
+    ..._heads(r'^[ \t]*%[^\s\[<]+'),
+    Mode(scope: 'parameter', begin: r'^[ \t]*%[^\s\[<]+'),
+    Mode(scope: 'set', begin: '$plainHead(?=[^<"\\n]*\\bset\\b)'),
+    Mode(scope: 'parameter', begin: plainHead),
+    Mode(scope: 'keyword', begin: r'\bset\b(?=[^<>\n]*<)'),
+    Mode(scope: 'keyword', begin: r'\bindices\b(?=[^<>\n]*<)'),
+    // the sets in %c[S, D] <
+    Mode(
+      scope: 'set',
+      begin: r'\b[A-Za-z_$][\w.]*(?=[^\[\]<>"\n]*\][^<>"\n]*<)',
+    ),
+    Mode(scope: 'text', begin: '"', end: '"'),
+    Mode(scope: 'text', begin: "'", end: "'"),
     _numberMode,
   ],
 );
 
+/// Colours of the words, the same in models, CmplData and XlsData; the names are those of [Meaning].
+/// Only words of the language are bold and only functions italic. Names of constraints and loop indices have the colour
+/// of the text: too many marks disturb.
 Map<String, TextStyle> _theme() {
-  TextStyle c(int light, int dark, [FontWeight? weight]) =>
-      TextStyle(color: Color(Ui.dark ? dark : light), fontWeight: weight);
+  TextStyle c(int light, int dark) =>
+      TextStyle(color: Color(Ui.dark ? dark : light));
   return {
-    'comment': c(0xFF6B7785, 0xFF8B95A3).copyWith(fontStyle: FontStyle.italic),
-    'keyword': c(0xFF174BA6, 0xFF8AB4F8, FontWeight.w600),
-    'type': c(0xFF7A3E9D, 0xFFCF9CEB),
-    'built_in': c(0xFF7A3E9D, 0xFFCF9CEB),
-    'literal': c(0xFFB4690E, 0xFFE9AE62),
-    'number': c(0xFFB4690E, 0xFFE9AE62),
-    'string': c(0xFF1F7A45, 0xFF7FCB9B),
-    'meta': c(0xFFB0256A, 0xFFF08DBB, FontWeight.w600),
+    'comment': c(0xFF6B7785, 0xFF8B95A3),
+    for (final s in ['directive', 'keyword'])
+      s: c(0xFF174BA6, 0xFF8AB4F8).copyWith(fontWeight: FontWeight.bold),
+    'function': c(0xFF00728F, 0xFF56C7E0).copyWith(fontStyle: FontStyle.italic),
+    for (final s in ['value', 'number']) s: c(0xFF9A5B13, 0xFFD9A866),
+    'text': c(0xFF1F7A45, 0xFF7FCB9B),
+    for (final s in ['parameter', 'set']) s: c(0xFF65548C, 0xFFBBAEDB),
+    'variable': c(0xFF9C3B2E, 0xFFE6A396),
   };
 }
 
@@ -86,6 +85,13 @@ class EditorView extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = document;
     final messages = state.messagesFor(d);
+    final theme = _theme();
+    if (d.colours case final c?) {
+      c.styles = theme;
+      c.names = {
+        for (final n in state.namesFrom(d.name).values) n.name: n.meaning,
+      };
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -125,11 +131,11 @@ class EditorView extends StatelessWidget {
                       mode: switch (d.kind) {
                         FileKind.data => cdatLanguage,
                         FileKind.xls => xdatLanguage,
-                        _ => cmplLanguage,
+                        _ => d.colours!.mode,
                       },
                     ),
                   },
-                  theme: _theme(),
+                  theme: theme,
                 ),
               ),
               indicatorBuilder: (context, editor, chunks, notifier) =>
@@ -252,20 +258,19 @@ class _Prompts implements CodeAutocompletePromptsBuilder {
       return null; // in a comment
     }
     if ('"'.allMatches(before).length.isOdd) return null;
-    final names = namesOfModel(document.text, {
-      for (final f in state.filesOf(document.name))
-        if (state.documents[f] case final Document d
-            when d.kind == FileKind.data)
-          f: d.data
-        else if (state.dataOf(f) case final CmplData c)
-          f: c,
-    }, state.xlsTexts(document.name));
+    final names =
+        {
+          ...state.namesFrom(document.name),
+          for (final n in namesOfModel(document.text)) n.name: n,
+        }.values.toList()..sort(
+          (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+        );
     final lower = input.toLowerCase();
     bool fits(String n) => n != input && n.toLowerCase().startsWith(lower);
     final prompts = <CodePrompt>[
       for (final n in names)
         if (fits(n.name)) _Name(n.name, _origin(n), input),
-      for (final k in cmplKeywords)
+      for (final k in cmplWords)
         if (k.startsWith(input) && k != input && !names.any((n) => n.name == k))
           CodeKeywordPrompt(word: k),
     ];

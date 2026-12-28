@@ -50,8 +50,11 @@ void main() {
       ]);
     }
     await font('MaterialIcons', ['$fonts/MaterialIcons-Regular.otf']);
-    if (Platform.isMacOS)
-      await font('Menlo', ['/System/Library/Fonts/Menlo.ttc']);
+    if (Platform.isMacOS) {
+      for (final f in ['Menlo', 'monospace']) {
+        await font(f, ['/System/Library/Fonts/Menlo.ttc']);
+      }
+    }
   });
 
   setUp(() {
@@ -156,6 +159,50 @@ void main() {
   // git gives the test data Windows line endings on Windows, the app keeps them
   String file(String name) =>
       File('${dir.path}/$name').readAsStringSync().replaceAll('\r\n', '\n');
+
+  testWidgets('names of a closed data file are coloured, in both looks', (
+    t,
+  ) async {
+    await start(t);
+    final d = state.current!;
+    Color? colour(String line, String word) {
+      final i = d.text.split('\n').indexWhere((l) => l.contains(line));
+      final code = d.editor.codeLines[i];
+      final span = d.colours!.span(
+        context: t.element(find.byType(MainScreen)),
+        index: i,
+        codeLine: code,
+        textSpan: const TextSpan(),
+        style: const TextStyle(),
+      );
+      return span.children!
+          .cast<TextSpan>()
+          .firstWhere((s) => s.text == word)
+          .style
+          ?.color;
+    }
+
+    await until(t, () => state.namesFrom('transport.cmpl').containsKey('c'));
+    expect(state.documents.keys, ['transport.cmpl']);
+    final c = colour('costs:', 'c');
+    expect(c, isNotNull);
+    expect(colour('costs:', 'x'), isNot(c));
+    expect(colour('costs:', 'sum'), colour('costs:', 'in'));
+    await shot(t, 'colours-light');
+    state.setLook(ThemeMode.dark);
+    await until(t, () => Ui.dark);
+    expect(colour('costs:', 'c'), isNot(c));
+    await shot(t, 'colours-dark');
+    await t.runAsync(() => state.open('transport.cdat'));
+    await t.pump();
+    await t.tap(find.text('Text'));
+    await until(t, () => true);
+    await until(t, () => true);
+    await shot(t, 'colours-cdat');
+    state.setLook(ThemeMode.light);
+    await until(t, () => !Ui.dark);
+    await finish(t);
+  });
 
   testWidgets(
     'from the model over an error to the solution and back to the data',
