@@ -66,13 +66,26 @@ class BrowserFiles implements ProjectFiles, ProjectStore {
       {for (final k in await _db.keys('')) '/${p.split(k)[1]}'}.toList();
 
   @override
-  Future<String> create(String name, Map<String, List<int>> files) async {
+  Future<String> newPlace(String name) async {
     final used = {for (final d in await projects()) d.toLowerCase()};
     final plain = name.replaceAll(RegExp(r'[/\\]'), ' ').trim();
     var dir = '/$plain';
     for (var i = 2; used.contains(dir.toLowerCase()); i++) {
       dir = '/$plain $i';
     }
+    return dir;
+  }
+
+  @override
+  Future<void> removePlace(String dir) async {
+    for (final k in await _db.keys(dir)) {
+      await _db.delete(k);
+    }
+  }
+
+  @override
+  Future<String> create(String name, Map<String, List<int>> files) async {
+    final dir = await newPlace(name);
     for (final e in files.entries) {
       await write(dir, e.key, e.value);
     }

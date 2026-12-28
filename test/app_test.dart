@@ -382,7 +382,7 @@ void main() {
     // the list below the project name has a heading
     await t.tap(find.byIcon(Icons.folder_outlined));
     await t.pumpAndSettle();
-    expect(find.text('ZULETZT GEÖFFNETE PROJEKTE'), findsOneWidget);
+    expect(find.text('ZULETZT GEÖFFNETE ORDNER'), findsOneWidget);
     await shot(t, 'recent-projects');
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pumpAndSettle();
@@ -503,20 +503,18 @@ void main() {
     await t.pump();
     expect(side('transport.cdat'), findsNothing);
 
-    // a new file is in the list as soon as a model names it
-    await t.tap(find.widgetWithText(TextButton, 'Neu'));
-    await t.pumpAndSettle();
-    await t.enterText(find.byType(TextField).last, 'more.cdat');
-    await t.pump();
-    await t.tap(find.text('OK'));
-    await until(t, () => state.currentFile?.name == 'more.cdat');
-    expect(find.textContaining('more.cdat erscheint'), findsOneWidget);
-    expect(side('more.cdat'), findsNothing);
+    // a file the model names is in the list at once, a click creates it
     await t.runAsync(() => state.open('transport.cmpl'));
-    state.current!.editor.text += '\n%data more.cdat';
+    state.current!.replace(0, 0, '%data more.cdat\n');
     state.expanded.add('transport.cmpl');
-    await until(t, () => state.isListed('more.cdat'));
-    expect(side('more.cdat'), findsOneWidget);
+    await until(t, () => state.missing.contains('more.cdat'));
+    expect(find.text('fehlt'), findsOneWidget);
+    await t.tap(side('more.cdat'));
+    await t.pumpAndSettle();
+    await shot(t, 'missing-file');
+    await t.tap(find.text('Neu erzeugen'));
+    await until(t, () => state.currentFile?.name == 'more.cdat');
+    expect(state.missing, isEmpty);
     await t.pump(const Duration(seconds: 5));
     await finish(t);
   });
@@ -691,7 +689,7 @@ void main() {
       await t.pump();
       await key(LogicalKeyboardKey.arrowDown, shift: true);
       await t.pump();
-      await t.tap(find.text('→ F4:F7'));
+      await t.tap(find.text('F4:F7').last);
       await t.pump();
       expect(d.text, xdat.replaceFirst('F4:F6', 'F4:F7'));
       await solve();

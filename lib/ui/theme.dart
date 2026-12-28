@@ -11,6 +11,8 @@ abstract final class Ui {
 
   static Color get background => _c(0xFFF4F5F7, 0xFF16181C);
   static Color get surface => _c(0xFFFFFFFF, 0xFF1E2126);
+  static Color get menuBar => _c(0xFFE9ECF1, 0xFF2B3038);
+  static Color get menu => _c(0xFFFFFFFF, 0xFF2B3038);
   static Color get surfaceAlt => _c(0xFFF7F8FA, 0xFF262A31);
   static Color get border => _c(0xFFE2E5EA, 0xFF363C45);
   static Color get inputBorder => _c(0xFFCDD2D9, 0xFF4E5663);
@@ -128,8 +130,12 @@ ThemeData buildTheme() {
     ),
     menuTheme: MenuThemeData(
       style: MenuStyle(
-        backgroundColor: WidgetStatePropertyAll(Ui.surface),
-        elevation: WidgetStatePropertyAll(4),
+        backgroundColor: WidgetStatePropertyAll(Ui.menu),
+        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        shadowColor: const WidgetStatePropertyAll(Colors.black),
+        elevation: const WidgetStatePropertyAll(8),
+        side: WidgetStatePropertyAll(BorderSide(color: Ui.inputBorder)),
+        shape: WidgetStatePropertyAll(shape),
       ),
     ),
     tooltipTheme: TooltipThemeData(

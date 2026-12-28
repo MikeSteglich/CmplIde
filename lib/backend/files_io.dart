@@ -35,6 +35,7 @@ class LocalFiles implements ProjectFiles {
       target = File(await target.resolveSymbolicLinks());
     }
     if (!await target.exists()) {
+      await target.parent.create(recursive: true);
       await target.writeAsBytes(bytes, flush: true);
       return;
     }
@@ -54,5 +55,25 @@ class LocalFiles implements ProjectFiles {
   Future<DateTime?> modified(String dir, String name) async {
     final s = await _file(dir, name).stat();
     return s.type == FileSystemEntityType.notFound ? null : s.modified;
+  }
+
+  static final _places = <String>{};
+
+  @override
+  Future<String> newPlace(String name) async {
+    final dir = await Directory.systemTemp.createTemp('cmplStudio');
+    _places.add(dir.path);
+    return dir.path;
+  }
+
+  /// only a folder made by [newPlace]
+  @override
+  Future<void> removePlace(String dir) async {
+    if (!_places.remove(dir)) return;
+    try {
+      await Directory(dir).delete(recursive: true);
+    } on FileSystemException {
+      // still in use, the system clears its folder for temporary files
+    }
   }
 }

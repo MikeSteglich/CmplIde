@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
 import 'package:web/web.dart' as web;
@@ -23,6 +24,8 @@ void download(String name, Uint8List bytes) {
     () => web.URL.revokeObjectURL(url),
   );
 }
+
+bool get picksFolders => web.HTMLInputElement().has('webkitdirectory');
 
 Future<Picked?> pickFolder() async {
   final input = web.HTMLInputElement()

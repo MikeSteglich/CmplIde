@@ -19,14 +19,12 @@ Future<void> main(List<String> args) async {
   final state = await AppState.create();
   if (kIsWeb) guardPage(() => state.unsaved.isNotEmpty);
   final file = args.where((a) => !a.startsWith('-')).firstOrNull;
-  final last = args.contains('--new') ? null : state.recent.firstOrNull;
+  final last = args.contains('--new') ? null : await state.lastOpened();
   runApp(
     CmplStudio(
       state: state,
       system: kIsWeb ? null : createSystemActions(),
-      open:
-          file ??
-          (last != null && await state.projectExists(last) ? last : null),
+      open: file ?? last,
     ),
   );
 }
@@ -101,7 +99,7 @@ class _CmplStudioState extends State<CmplStudio> with WindowListener {
   Future<void> onWindowClose() async {
     if (_closing) return;
     _closing = true;
-    final ok = await _screen.currentState?.leave() ?? true;
+    final ok = await _screen.currentState?.leaveApp() ?? true;
     _closing = false;
     if (ok) await windowManager.destroy();
   }

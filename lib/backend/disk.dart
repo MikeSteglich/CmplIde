@@ -34,6 +34,9 @@ abstract class Disk {
   /// [write]: ask for the permission to write at once, the files are not listed then
   Future<Picked?> pickFolder({bool write = false});
 
+  /// calls [f] with files or a folder the user drags into the window
+  void onDrop(void Function(Picked chosen) f);
+
   /// project that already belongs to the chosen folder or file
   Future<String?> projectOf(Picked chosen);
 

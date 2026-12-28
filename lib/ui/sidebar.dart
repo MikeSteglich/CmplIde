@@ -156,6 +156,7 @@ class Sidebar extends StatelessWidget {
                 ),
               ),
             ),
+            if (missing) Text(state.strings('files.missing'), style: Ui.small),
             if (state.isDirty(name) || hidden.any(state.isDirty))
               Icon(Icons.circle, size: 7, color: Ui.accent),
           ],

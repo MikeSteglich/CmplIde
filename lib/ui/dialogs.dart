@@ -78,9 +78,23 @@ class _ValuesDialog extends StatefulWidget {
 }
 
 class _ValuesDialogState extends State<_ValuesDialog> {
+  /// the text is selected, of a file name the part before the ending
+  static TextEditingController _field(String text) {
+    final dot = text.lastIndexOf('.');
+    return TextEditingController.fromValue(
+      TextEditingValue(
+        text: text,
+        selection: TextSelection(
+          baseOffset: 0,
+          extentOffset: dot > 0 ? dot : text.length,
+        ),
+      ),
+    );
+  }
+
   late final _fields = [
     for (var i = 0; i < widget.names.length; i++)
-      TextEditingController(text: widget.initial.elementAtOrNull(i)),
+      _field(widget.initial.elementAtOrNull(i) ?? ''),
   ];
 
   @override
@@ -132,3 +146,22 @@ class _ValuesDialogState extends State<_ValuesDialog> {
     );
   }
 }
+
+/// one of [names], null: none
+Future<String?> choose(
+  BuildContext context,
+  String title,
+  List<String> names,
+) => showDialog<String>(
+  context: context,
+  builder: (context) => SimpleDialog(
+    title: Text(title, style: const TextStyle(fontSize: 18)),
+    children: [
+      for (final n in names)
+        SimpleDialogOption(
+          onPressed: () => Navigator.pop(context, n),
+          child: Text(n),
+        ),
+    ],
+  ),
+);

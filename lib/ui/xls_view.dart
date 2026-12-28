@@ -704,9 +704,22 @@ class _XlsViewState extends State<XlsView> {
                                   ),
                                   child: Tooltip(
                                     message: s('xls.take'),
-                                    child: Text(
-                                      '→ $marked',
-                                      overflow: TextOverflow.ellipsis,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      spacing: 4,
+                                      children: [
+                                        // the web font has no →
+                                        const Icon(
+                                          Icons.arrow_forward,
+                                          size: 14,
+                                        ),
+                                        Flexible(
+                                          child: Text(
+                                            marked,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),

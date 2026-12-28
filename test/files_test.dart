@@ -1,0 +1,407 @@
+import 'dart:io';
+
+import 'package:cmpl_ide/app_state.dart';
+import 'package:cmpl_ide/backend/backend_local_io.dart';
+import 'package:cmpl_ide/backend/files_io.dart';
+import 'package:cmpl_ide/model/cmpl_model.dart';
+import 'package:cmpl_ide/ui/main_screen.dart';
+import 'package:cmpl_ide/ui/studio_app.dart';
+import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// answers in place of the panels of the system
+class Panels extends FileSelectorPlatform {
+  String? open, folder, save;
+  SaveDialogOptions? asked;
+
+  @override
+  Future<XFile?> openFile({
+    List<XTypeGroup>? acceptedTypeGroups,
+    String? initialDirectory,
+    String? confirmButtonText,
+  }) async => open == null ? null : XFile(open!);
+
+  @override
+  Future<String?> getDirectoryPathWithOptions(
+    FileDialogOptions options,
+  ) async => folder;
+
+  @override
+  Future<String?> getDirectoryPath({
+    String? initialDirectory,
+    String? confirmButtonText,
+  }) async => folder;
+
+  @override
+  Future<FileSaveLocation?> getSaveLocation({
+    List<XTypeGroup>? acceptedTypeGroups,
+    SaveDialogOptions options = const SaveDialogOptions(),
+  }) async {
+    asked = options;
+    return save == null ? null : FileSaveLocation(save!);
+  }
+}
+
+/// Opening, creating and copying models in the window.
+void main() {
+  late Directory dir, other;
+  late AppState state;
+  final panels = Panels();
+  final screen = GlobalKey<MainScreenState>();
+
+  const model = 'var:\n x: real[0..n];\nobj:\n x -> max;\n';
+  String read(Directory d, String name) =>
+      File(p.join(d.path, name)).readAsStringSync();
+  void write(Directory d, String name, String text) =>
+      File(p.join(d.path, name)).writeAsStringSync(text);
+  List<String> names(Directory d) =>
+      [for (final f in d.listSync()) p.basename(f.path)]..sort();
+  List<String> shown() => [
+    for (final m in state.models) ...[m.name, ...m.shown],
+  ];
+
+  setUp(() {
+    FileSelectorPlatform.instance = panels;
+    panels
+      ..open = null
+      ..folder = null
+      ..save = null;
+    dir = Directory.systemTemp.createTempSync('files');
+    other = Directory.systemTemp.createTempSync('other');
+    write(dir, 'a.cmpl', '%data\n%data rest.cdat\n%include "inc.cmpl"\n$model');
+    write(dir, 'a.cdat', '%n < 5 >\n');
+    write(dir, 'rest.cdat', '%m < 1 >\n');
+    write(dir, 'inc.cmpl', '%data deep.cdat\n');
+    write(dir, 'deep.cdat', '%k < 2 >\n');
+    write(dir, 'b.cmpl', '%data b.cdat\n$model');
+    write(dir, 'b.cdat', '%n < 7 >\n');
+  });
+  tearDown(() {
+    for (final d in [dir, other]) {
+      d.deleteSync(recursive: true);
+    }
+  });
+
+  Future<void> settle(WidgetTester t) async {
+    for (var i = 0; i < 120; i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await t.pump(const Duration(milliseconds: 20));
+    }
+  }
+
+  Future<void> start(WidgetTester t, {String? path}) async {
+    t.view.physicalSize = const Size(1280, 820);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    SharedPreferences.setMockInitialValues({'language': 'de'});
+    await t.runAsync(() async {
+      state = await AppState.create(
+        backend: LocalBackend(Platform.environment['CMPLHOME']),
+        files: LocalFiles(),
+      );
+    });
+    await t.pumpWidget(
+      StudioApp(
+        state: state,
+        home: MainScreen(key: screen, state: state),
+      ),
+    );
+    await settle(t);
+    if (path != null) {
+      await t.runAsync(() => screen.currentState!.openPath(path));
+      await settle(t);
+    }
+  }
+
+  Future<void> menu(WidgetTester t, String entry) async {
+    await t.tap(find.text('Ablage'));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(MenuItemButton, entry));
+    await settle(t);
+  }
+
+  final windows = TargetPlatformVariant.only(TargetPlatform.windows);
+
+  testWidgets('Open shows one model, Open folder all', (t) async {
+    await start(t);
+    panels.open = p.join(dir.path, 'a.cmpl');
+    await t.tap(find.widgetWithText(FilledButton, 'Öffnen …'));
+    await settle(t);
+    expect(state.only, 'a.cmpl');
+    expect(shown(), ['a.cmpl', 'a.cdat', 'rest.cdat', 'inc.cmpl', 'deep.cdat']);
+    expect(await t.runAsync(state.lastOpened), p.join(dir.path, 'a.cmpl'));
+    expect(state.recent, isEmpty);
+
+    panels.folder = dir.path;
+    await menu(t, 'Ordner öffnen …');
+    expect(state.only, isNull);
+    expect(state.models.map((m) => m.name), ['a.cmpl', 'b.cmpl', 'inc.cmpl']);
+    expect(await t.runAsync(state.lastOpened), dir.path);
+    expect(state.recent, [dir.path]);
+  }, variant: windows);
+
+  testWidgets('new model with a data file, saved for the first time', (
+    t,
+  ) async {
+    await start(t);
+    await t.tap(find.widgetWithText(OutlinedButton, 'Neues Modell'));
+    await settle(t);
+    final place = state.directory!;
+    expect(state.untitled, isTrue);
+    expect(shown(), ['Unbenannt.cmpl']);
+    expect(state.recentFiles, isEmpty);
+
+    // a data file comes by its entry in the model
+    state.current!.editor.text = '%data Unbenannt.cdat\n$model';
+    await settle(t);
+    expect(find.text('fehlt'), findsNothing); // the list is closed
+    state.toggleExpanded('Unbenannt.cmpl');
+    await t.pump();
+    expect(find.text('fehlt'), findsOneWidget);
+    await t.tap(find.text('Unbenannt.cdat'));
+    await settle(t);
+    await t.tap(find.text('Neu erzeugen'));
+    await settle(t);
+    expect(shown(), ['Unbenannt.cmpl', 'Unbenannt.cdat']);
+    state.current!.editor.text = '%n < 3 >\n';
+    await t.pump();
+
+    // nothing chosen: the model stays as it is
+    await menu(t, 'Speichern');
+    expect(state.untitled, isTrue);
+
+    panels.save = p.join(other.path, 'plan'); // without the ending
+    await menu(t, 'Speichern');
+    expect(panels.asked!.suggestedName, 'Unbenannt.cmpl');
+    expect(names(other), ['plan.cdat', 'plan.cmpl']);
+    expect(read(other, 'plan.cmpl'), startsWith('%data plan.cdat\n'));
+    expect(read(other, 'plan.cdat'), '%n < 3 >\n');
+    expect(state.untitled, isFalse);
+    expect(state.only, 'plan.cmpl');
+    expect(state.unsaved, isEmpty);
+    expect(Directory(place).existsSync(), isFalse);
+    await t.pump(const Duration(seconds: 5));
+  }, variant: windows);
+
+  testWidgets('a new model is not lost without a question', (t) async {
+    await start(t);
+    await menu(t, 'Neues Modell');
+    state.current!.editor.text = model;
+    await t.pump();
+    final place = state.directory!;
+    panels.open = p.join(dir.path, 'b.cmpl');
+    await menu(t, 'Öffnen …');
+    expect(find.text('Änderungen speichern?'), findsOneWidget);
+    await t.tap(find.text('Nicht speichern'));
+    await settle(t);
+    expect(state.only, 'b.cmpl');
+    expect(Directory(place).existsSync(), isFalse);
+  }, variant: windows);
+
+  testWidgets('Save as in the same folder', (t) async {
+    await start(t, path: p.join(dir.path, 'a.cmpl'));
+    final before = read(dir, 'a.cmpl');
+    state.current!.editor.text = '${state.current!.text}# changed\n';
+    await t.pump();
+    panels.save = p.join(dir.path, 'c.cmpl');
+    await menu(t, 'Speichern unter …');
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(read(dir, 'a.cmpl'), before);
+    expect(read(dir, 'c.cmpl'), '$before# changed\n');
+    // %data without a name means c.cdat now
+    expect(read(dir, 'c.cdat'), read(dir, 'a.cdat'));
+    expect(state.only, 'c.cmpl');
+    expect(state.currentFile!.name, 'c.cmpl');
+    expect(state.missing, isEmpty);
+    expect(state.unsaved, isEmpty);
+    expect(shown().take(3), ['c.cmpl', 'c.cdat', 'rest.cdat']);
+    await t.pump(const Duration(seconds: 5));
+  }, variant: windows);
+
+  testWidgets('Save as in another folder with the files', (t) async {
+    await start(t, path: p.join(dir.path, 'a.cmpl'));
+    write(other, 'rest.cdat', 'mine');
+    panels.save = p.join(other.path, 'c.cmpl');
+    await menu(t, 'Speichern unter …');
+    await t.tap(find.text('Mitkopieren'));
+    await settle(t);
+    // an existing file only after a question
+    expect(find.textContaining('mit anderem Inhalt'), findsOneWidget);
+    expect(read(other, 'rest.cdat'), 'mine');
+    await t.tap(find.text('Vorhandene behalten'));
+    await settle(t);
+    expect(names(other), [
+      'c.cdat',
+      'c.cmpl',
+      'deep.cdat',
+      'inc.cmpl',
+      'rest.cdat',
+    ]);
+    expect(read(other, 'rest.cdat'), 'mine');
+    expect(state.directory, other.path);
+    expect(state.only, 'c.cmpl');
+    await t.pump(const Duration(seconds: 5));
+
+    // only the model
+    panels.save = p.join(dir.path, 'd.cmpl');
+    await menu(t, 'Speichern unter …');
+    await t.tap(find.text('Nur das Modell'));
+    await settle(t);
+    expect(names(dir), contains('d.cmpl'));
+    expect(names(dir), isNot(contains('d.cdat')));
+    await t.pump(const Duration(seconds: 5));
+  }, variant: windows);
+
+  testWidgets('Save as of a data file that the model uses then', (t) async {
+    await start(t, path: p.join(dir.path, 'b.cmpl'));
+    await t.runAsync(() => state.open('b.cdat'));
+    await t.pump();
+    panels.save = p.join(dir.path, 'neu.cdat');
+    await menu(t, 'Speichern unter …');
+    await t.tap(find.text('Neue Datei verwenden'));
+    await settle(t);
+    expect(read(dir, 'neu.cdat'), read(dir, 'b.cdat'));
+    expect(state.currentFile!.name, 'neu.cdat');
+    expect(state.documents['b.cmpl']!.text, startsWith('%data neu.cdat\n'));
+    expect(state.isDirty('b.cmpl'), isTrue);
+    await t.pump(const Duration(seconds: 5));
+  }, variant: windows);
+
+  testWidgets('a missing file is loaded into the folder', (t) async {
+    File(p.join(dir.path, 'b.cdat')).deleteSync();
+    await start(t, path: p.join(dir.path, 'b.cmpl'));
+    write(other, 'values.cdat', '%n < 9 >\n');
+    // solving asks, too, and does not start without the file
+    await t.tap(find.text('Lösen'));
+    await settle(t);
+    expect(find.textContaining('braucht diese Datei'), findsOneWidget);
+    await t.tap(find.text('Abbrechen'));
+    await settle(t);
+    expect(state.status, RunStatus.none);
+
+    state.toggleExpanded('b.cmpl');
+    await t.pump();
+    panels.open = p.join(other.path, 'values.cdat');
+    await t.tap(find.text('b.cdat'));
+    await settle(t);
+    await t.tap(find.text('Laden …'));
+    await settle(t);
+    expect(read(dir, 'b.cdat'), '%n < 9 >\n');
+    expect(state.missing, isEmpty);
+    expect(state.currentFile!.name, 'b.cdat');
+    expect(state.isDirty('b.cmpl'), isFalse);
+  }, variant: windows);
+
+  testWidgets('a new Excel file for an XlsData file', (t) async {
+    write(dir, 'x.cmpl', '%xlsdata x.xdat\n$model');
+    write(
+      dir,
+      'x.xdat',
+      '@source\n%file < x.xlsx >\n%sheet < Werte & mehr >\n\n@input\n%n < A1 >\n',
+    );
+    await start(t, path: p.join(dir.path, 'x.cmpl'));
+    expect(state.missing, {'x.xlsx'});
+    state.toggleExpanded('x.cmpl');
+    await t.pump();
+    await t.tap(find.text('x.xlsx'));
+    await settle(t);
+    await t.tap(find.text('Neu erzeugen'));
+    await settle(t);
+    expect(state.missing, isEmpty);
+    final b = state.currentBook!;
+    expect(b.workbook.sheets, ['Werte & mehr']);
+    b.workbook.set({('Werte & mehr', 1, 1): ('n', '5')});
+    await t.runAsync(() => state.save(b));
+    await t.runAsync(() => state.reload('x.xlsx'));
+    expect(
+      state.workbooks['x.xlsx']!.workbook.text(('Werte & mehr', 1, 1)),
+      '5',
+    );
+    await settle(t);
+  }, variant: windows);
+
+  testWidgets('a new model with an Excel file keeps its names together', (
+    t,
+  ) async {
+    await start(t);
+    await menu(t, 'Neues Modell');
+    state.current!.editor.text = '%xlsdata Unbenannt.xdat\n$model';
+    await settle(t);
+    state.toggleExpanded('Unbenannt.cmpl');
+    await t.pump();
+    for (final name in ['Unbenannt.xdat', 'Unbenannt.xlsx']) {
+      await t.tap(find.text(name).first);
+      await settle(t);
+      await t.tap(find.text('Neu erzeugen'));
+      await settle(t);
+    }
+    panels.save = p.join(other.path, 'plan.cmpl');
+    await menu(t, 'Speichern unter …');
+    expect(names(other), ['Unbenannt.xlsx', 'plan.cmpl', 'plan.xdat']);
+    expect(read(other, 'plan.cmpl'), startsWith('%xlsdata plan.xdat\n'));
+    expect(state.missing, isEmpty);
+    await t.pump(const Duration(seconds: 5));
+  }, variant: windows);
+
+  testWidgets('files outside of the folder are copied into it', (t) async {
+    final sub = Directory(p.join(dir.path, 'model'))..createSync();
+    Directory(p.join(dir.path, 'lib')).createSync();
+    write(dir, 'lib/more.cmpl', '%data own.cdat\n');
+    write(dir, 'lib/own.cdat', '%k < 2 >\n');
+    write(sub, 'a.cdat', 'mine');
+    const text =
+        '%data ../b.cdat : n\n%data "../a.cdat"\n%include "../lib/more.cmpl"\n$model';
+    write(sub, 'c.cmpl', text);
+    await start(t, path: p.join(sub.path, 'c.cmpl'));
+    expect(state.missing, isEmpty);
+    expect(find.textContaining('außerhalb seines Ordners'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
+    await t.tap(find.text('In den Ordner kopieren …'));
+    await settle(t);
+    expect(names(sub), ['a.cdat', 'c.cmpl'], reason: 'only after the yes');
+    await t.tap(find.text('In den Ordner kopieren'));
+    await settle(t);
+    await t.tap(find.text('Vorhandene behalten'));
+    await settle(t);
+    expect(names(sub), ['a.cdat', 'b.cdat', 'c.cmpl', 'more.cmpl', 'own.cdat']);
+    expect(read(sub, 'a.cdat'), 'mine');
+    expect(read(dir, 'b.cdat'), '%n < 7 >\n', reason: 'the original stays');
+    expect(
+      state.documents['c.cmpl']!.text,
+      '%data b.cdat : n\n%data a.cdat\n%include more.cmpl\n$model',
+    );
+    expect(read(sub, 'c.cmpl'), text, reason: 'changed only in the editor');
+    expect(find.textContaining('außerhalb seines Ordners'), findsNothing);
+    expect(state.missing, isEmpty);
+  }, variant: windows);
+
+  test('names of the data files in a model', () {
+    expect(isOutside('../x.cdat'), isTrue);
+    expect(isOutside('sub/../../x.cdat'), isTrue);
+    expect(isOutside(r'C:\data\x.cdat'), isTrue);
+    expect(isOutside('sub/x.cdat'), isFalse);
+    expect(isOutside('..x.cdat'), isFalse);
+    expect(
+      renameWorkbook('%file < ../x.xlsx >\n', 'x.xlsx'),
+      '%file < x.xlsx >\n',
+    );
+    expect(namedByModel('a.cmpl', '%data\n', 'a.cdat'), isTrue);
+    expect(namedByModel('a.cmpl', '%data a.cdat\n', 'a.cdat'), isFalse);
+    expect(namedByModel('a.cmpl', '# %data\n', 'a.cdat'), isFalse);
+    expect(
+      renameFile(
+        'a.cmpl',
+        '%data : n\n# %data a.cdat\nx',
+        'a.cdat',
+        'b c.cdat',
+      ),
+      '%data "b c.cdat" : n\n# %data a.cdat\nx',
+    );
+    expect(renameFile('a.cmpl', '%data', 'a.cdat', 'b.cdat'), '%data b.cdat');
+  });
+}

@@ -1,6 +1,8 @@
 /// What the app has to know of a model file: the files named in its header and the names used in it.
 library;
 
+import 'package:path/path.dart' as p;
+
 import 'cmpl_data.dart';
 
 enum FileKind { model, data, xls, excel, other }
@@ -44,11 +46,56 @@ List<String> filesOfModel(String modelName, String text) {
   return result;
 }
 
-/// Name of the Excel file in the text of an XlsData file, null if there is none.
-String? workbookOf(String xdat) => RegExp(
-  r'^[ \t]*%?file\s*<\s*([^>\n]*?)\s*>',
+/// Whether [text] of the model [modelName] uses [file] only because it has the name of the model.
+bool namedByModel(String modelName, String text, String file) =>
+    _header
+        .allMatches(withoutComments(text))
+        .any((m) => m[1] != 'include' && m[2]!.isEmpty) &&
+    filesOfModel(modelName, '%data\n%xlsdata\n').contains(file) &&
+    !_header
+        .allMatches(withoutComments(text))
+        .any((m) => m[2]!.replaceAll(RegExp('["\']'), '').trim() == file);
+
+String _written(String name) =>
+    RegExp(r'''^[^\s:"'#/]+$''').hasMatch(name) ? name : '"$name"';
+
+/// The model with [to] in place of the file [from].
+String renameFile(String modelName, String text, String from, String to) {
+  final o = StringBuffer();
+  var end = 0;
+  for (final m in _header.allMatches(withoutComments(text))) {
+    if (!filesOfModel(modelName, m[0]!).contains(from)) continue;
+    final head = text.substring(end, m.end - m[2]!.length);
+    o
+      ..write(head)
+      ..write(m[2]!.isEmpty && !head.endsWith(' ') ? ' ' : '')
+      ..write(_written(to))
+      ..write(m[2]!.isEmpty && text.startsWith(':', m.end) ? ' ' : '');
+    end = m.end;
+  }
+  o.write(text.substring(end));
+  return o.toString();
+}
+
+/// Whether [name] in a model leads out of its folder, on every system.
+bool isOutside(String name) {
+  final n = name.replaceAll(r'\', '/');
+  return p.posix.isAbsolute(n) ||
+      RegExp('^[A-Za-z]:').hasMatch(n) ||
+      p.posix.normalize(n).split('/').first == '..';
+}
+
+final _workbook = RegExp(
+  r'^([ \t]*%?file\s*<\s*)([^>\n]*?)\s*>',
   multiLine: true,
-).firstMatch(xdat)?[1];
+);
+
+/// Name of the Excel file in the text of an XlsData file, null if there is none.
+String? workbookOf(String xdat) => _workbook.firstMatch(xdat)?[2];
+
+/// The XlsData file with the Excel file [name].
+String renameWorkbook(String xdat, String name) =>
+    xdat.replaceFirstMapped(_workbook, (m) => '${m[1]}$name >');
 
 /// Whether [line] of an XlsData file starts the section [name], any section without a name: @input or input alone in
 /// the line. An entry always has a <.

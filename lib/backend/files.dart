@@ -68,6 +68,10 @@ abstract class ProjectFiles {
 
   /// last change, to notice changes by other programs
   Future<DateTime?> modified(String dir, String name);
+
+  /// folder of the app for a model that has no place yet
+  Future<String> newPlace(String name);
+  Future<void> removePlace(String dir);
 }
 
 /// Projects kept by the app itself, in the browser.

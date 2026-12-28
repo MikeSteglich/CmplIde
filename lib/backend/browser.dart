@@ -13,6 +13,9 @@ void download(String name, Uint8List bytes) => impl.download(name, bytes);
 /// lets the user choose a folder and reads its files; null: none
 Future<Picked?> pickFolder() => impl.pickFolder();
 
+/// whether the browser lets the user choose a folder, old ones on tablets do not
+bool get picksFolders => impl.picksFolders;
+
 /// asks before the page is closed as long as [unsaved] is true
 void guardPage(bool Function() unsaved) => impl.guardPage(unsaved);
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
@@ -139,6 +140,129 @@ class _Disk implements Disk {
             result.add(_file('$path${h.name}', h as web.FileSystemFileHandle));
           } else {
             next.add(('$path${h.name}/', h as web.FileSystemDirectoryHandle));
+          }
+          if (result.length > 5000) return;
+        }
+      }
+      level = next;
+    }
+  }
+
+  @override
+  void onDrop(void Function(Picked chosen) f) {
+    web.window.addEventListener(
+      'dragover',
+      ((web.DragEvent e) {
+        // without it the browser would open the file itself
+        if (e.dataTransfer?.types.toDart.any((t) => t.toDart == 'Files') ??
+            false) {
+          e.preventDefault();
+        }
+      }).toJS,
+    );
+    web.window.addEventListener(
+      'drop',
+      ((web.DragEvent e) {
+        final items = e.dataTransfer?.items;
+        if (items == null) return;
+        final handles = <Future<web.FileSystemHandle?>>[];
+        final entries = <web.FileSystemDirectoryEntry>[];
+        final files = <web.File>[];
+        // only during the event, so all are asked before the first is read
+        for (var i = 0; i < items.length; i++) {
+          final item = items[i];
+          if (item.kind != 'file') continue;
+          if (writes && item.has('getAsFileSystemHandle')) {
+            handles.add(
+              item
+                  .callMethod<JSPromise<web.FileSystemHandle?>>(
+                    'getAsFileSystemHandle'.toJS,
+                  )
+                  .toDart,
+            );
+          } else if (item.webkitGetAsEntry() case final x? when x.isDirectory) {
+            entries.add(x as web.FileSystemDirectoryEntry);
+          } else if (item.getAsFile() case final f?) {
+            files.add(f);
+          }
+        }
+        if (handles.isEmpty && entries.isEmpty && files.isEmpty) return;
+        e.preventDefault();
+        _dropped(handles, entries, files).then(f);
+      }).toJS,
+    );
+  }
+
+  Future<Picked> _dropped(
+    List<Future<web.FileSystemHandle?>> handles,
+    List<web.FileSystemDirectoryEntry> entries,
+    List<web.File> files,
+  ) async {
+    final list = <FolderFile>[];
+    for (final h in (await Future.wait(handles)).nonNulls) {
+      if (h.kind == 'directory') {
+        final d = h as web.FileSystemDirectoryHandle;
+        final all = <FolderFile>[];
+        await _walk(d, '', all);
+        return Picked(d.name, all, d);
+      }
+      list.add(_file(h.name, h as web.FileSystemFileHandle));
+    }
+    if (entries.firstOrNull case final x?) {
+      final all = <FolderFile>[];
+      await _walkEntries(x, all);
+      return Picked(x.name, all);
+    }
+    for (final f in files) {
+      list.add(
+        FolderFile(
+          f.name,
+          () async => (await f.arrayBuffer().toDart).toDart.asUint8List(),
+        ),
+      );
+    }
+    return Picked('', list);
+  }
+
+  static FolderFile _entry(String name, web.FileSystemFileEntry x) =>
+      FolderFile(name, () async {
+        final c = Completer<web.File>();
+        x.file(
+          ((web.File f) => c.complete(f)).toJS,
+          ((JSAny e) => c.completeError(StateError(name))).toJS,
+        );
+        return (await (await c.future).arrayBuffer().toDart).toDart
+            .asUint8List();
+      });
+
+  /// as [_walk], for a browser that only reads
+  static Future<void> _walkEntries(
+    web.FileSystemDirectoryEntry top,
+    List<FolderFile> result,
+  ) async {
+    var level = [('', top)];
+    for (var depth = 0; level.isNotEmpty && depth < 8; depth++) {
+      final next = <(String, web.FileSystemDirectoryEntry)>[];
+      for (final (path, folder) in level) {
+        final reader = folder.createReader();
+        while (true) {
+          final c = Completer<List<web.FileSystemEntry>>();
+          reader.readEntries(
+            ((JSArray<web.FileSystemEntry> l) => c.complete(l.toDart)).toJS,
+            ((JSAny e) => c.completeError(StateError(folder.name))).toJS,
+          );
+          // the entries come in parts
+          final part = await c.future;
+          if (part.isEmpty) break;
+          for (final x in part) {
+            if (x.name.startsWith('.')) continue;
+            if (x.isDirectory) {
+              next.add(('$path${x.name}/', x as web.FileSystemDirectoryEntry));
+            } else {
+              result.add(
+                _entry('$path${x.name}', x as web.FileSystemFileEntry),
+              );
+            }
           }
           if (result.length > 5000) return;
         }

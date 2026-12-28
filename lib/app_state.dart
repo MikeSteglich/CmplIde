@@ -42,11 +42,12 @@ enum ResultTab { solution, messages, output }
 class ModelFiles {
   final String name;
   final List<String> files; // data and included files as named in the model
-  final List<String> sameName; // further data files with the name of the model
-  const ModelFiles(this.name, this.files, [this.sameName = const []]);
+  final List<String>
+  more; // with the name of the model, or named in its included files
+  const ModelFiles(this.name, this.files, [this.more = const []]);
 
   /// as in the list on the left
-  List<String> get shown => [...files, ...sameName];
+  List<String> get shown => [...files, ...more];
 }
 
 /// file opened before, with its project
@@ -235,11 +236,12 @@ class AppState extends ChangeNotifier {
     Map<String, List<int>> list, {
     Map<String, FolderFile> from = const {},
     Object? folder,
+    String? file,
+    bool single = false,
   }) async {
     final dir = await store!.create(name, list);
     await disk?.link(dir, _places(list, from), folder);
-    await _loadProjects();
-    await openProject(dir);
+    await openProject(dir, file: file, single: single);
   }
 
   static Map<String, FolderFile> _places(
@@ -271,16 +273,25 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// new files for the project; those with the name of an existing one replace it
+  /// files from the disk for the project [dir]; those with the name of an existing one replace it
+  Future<void> putFiles(
+    String dir,
+    Map<String, List<int>> list,
+    Map<String, FolderFile> from,
+  ) async {
+    for (final e in list.entries) {
+      await files.write(dir, e.key, e.value);
+    }
+    await disk?.link(dir, _places(list, from));
+  }
+
+  /// the same for the open project
   Future<void> addFiles(
     Map<String, List<int>> list, {
     Map<String, FolderFile> from = const {},
   }) async {
     final dir = directory!;
-    for (final e in list.entries) {
-      await files.write(dir, e.key, e.value);
-    }
-    await disk?.link(dir, _places(list, from));
+    await putFiles(dir, list, from);
     await updateDisk();
     for (final name in list.keys) {
       if (documents.containsKey(name) || workbooks.containsKey(name)) {
@@ -290,12 +301,12 @@ class AppState extends ChangeNotifier {
     await _rebuild(await files.list(dir));
   }
 
-  /// all files of the project in the browser, open ones as on the screen
+  /// The files of the project in the browser, open ones as on the screen. Of a model shown alone only its files.
   Future<Map<String, Uint8List>> projectFiles() async => {
     ...await store!.all(directory!),
     for (final d in documents.values)
       d.name: Uint8List.fromList(d.bytesFor(d.text)),
-  };
+  }..removeWhere((n, _) => only != null && !isListed(n));
 
   /// files opened last, the current one first
   List<RecentFile> get recentFiles => [
@@ -305,6 +316,7 @@ class AppState extends ChangeNotifier {
   ];
 
   Future<void> _remember(String dir, String name) async {
+    if (untitled) return;
     await prefs.reload(); // another window may have added files
     final e = jsonEncode([dir, name]);
     final old = prefs.getStringList('recentFiles') ?? const [];
@@ -341,6 +353,26 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// what was open last: a folder, or a model shown alone
+  Future<String?> lastOpened() async {
+    final path = prefs.getString('last') ?? recent.firstOrNull;
+    if (path == null) return null;
+    if (kindOfFile(path) == FileKind.model) {
+      return await files.exists(p.dirname(path), p.basename(path))
+          ? path
+          : null;
+    }
+    return await projectExists(path) ? path : null;
+  }
+
+  Future<void> _setLast() async {
+    if (untitled && store == null) return; // its folder is only temporary
+    await prefs.setString(
+      'last',
+      only == null ? directory! : p.join(directory!, only),
+    );
+  }
+
   Future<void> clearRecent() async {
     await prefs.remove('recentFiles');
     // the open project stays: it is opened again at the next start
@@ -373,6 +405,62 @@ class AppState extends ChangeNotifier {
   //*********** project ************
 
   String? directory;
+
+  /// model shown alone with its files, null: all models of the folder
+  String? only;
+
+  /// The model is new and was never saved. Until then it is in a folder of the app.
+  bool untitled = false;
+
+  /// what was shown before the new model
+  ({String directory, bool whole})? _before;
+  String? get placeForNew => _before?.directory;
+
+  /// whether [dir] was shown with all its models before the new one
+  bool wasWhole(String dir) =>
+      _before != null && _before!.whole && p.equals(_before!.directory, dir);
+
+  final Set<String> _newPlaces = {};
+  // the browser may load the page again
+  bool _isNew(String dir) =>
+      _newPlaces.contains(dir) ||
+      store != null &&
+          (prefs.getStringList('untitled') ?? const []).contains(dir);
+
+  Future<void> newModel(String text) async {
+    final before = untitled || directory == null
+        ? _before
+        : (directory: directory!, whole: only == null);
+    final name = strings('file.untitled');
+    final dir = await files.newPlace(name);
+    await files.write(dir, '$name.cmpl', utf8.encode(text));
+    _newPlaces.add(dir);
+    await prefs.setStringList('untitled', [
+      ...?prefs.getStringList('untitled'),
+      if (store != null) dir,
+    ]);
+    await openProject(dir, file: '$name.cmpl', single: true);
+    _before = before;
+  }
+
+  /// whether the new model has files that would be lost
+  Future<bool> hasNewFiles() async =>
+      untitled &&
+      (await files.list(
+            directory!,
+          )).where((n) => kindOfFile(n) != FileKind.other).length >
+          1;
+
+  /// removes the folder of a model that was never saved
+  Future<void> removeNew(String dir) async {
+    if (!_isNew(dir)) return;
+    _newPlaces.remove(dir);
+    await prefs.setStringList('untitled', [
+      ...?prefs.getStringList('untitled')?.where((d) => d != dir),
+    ]);
+    await files.removePlace(dir);
+  }
+
   List<ModelFiles> models = const [];
   final Set<String> missing = {}; // files named in a model that do not exist
   final Map<String, Document> documents = {}; // open files
@@ -382,7 +470,11 @@ class AppState extends ChangeNotifier {
   WorkbookFile? currentBook; // an Excel file shown without its XlsData file
   String? model; // model to be solved
 
-  String get projectName => directory == null ? '' : p.basename(directory!);
+  String get projectName => directory == null
+      ? ''
+      : untitled
+      ? strings('file.untitled')
+      : p.basename(directory!);
   OpenFile? get currentFile => currentBook ?? current;
   List<OpenFile> get unsaved =>
       [...documents.values, ...workbooks.values].where((d) => d.dirty).toList();
@@ -406,21 +498,43 @@ class AppState extends ChangeNotifier {
     _clearResults();
   }
 
-  Future<void> openProject(String dir, {String? file}) async {
+  /// Opens the folder. [single]: shows only the model [file], or the one [file] belongs to.
+  Future<void> openProject(
+    String dir, {
+    String? file,
+    bool single = false,
+  }) async {
     await cancel();
     await disk?.pull(dir);
     final names = await files.list(dir); // fails before anything is closed
     _close();
     expanded.clear();
+    final left = untitled && directory != dir ? directory : null;
     directory = dir;
+    untitled = _isNew(dir);
+    only = single && file != null && kindOfFile(file) == FileKind.model
+        ? file
+        : null;
     pending = const {};
     diskFolder = null;
     await updateDisk();
     await _rebuild(names);
-    await prefs.setStringList(
-      'recent',
-      [dir, ...recent.where((d) => d != dir)].take(10).toList(),
-    );
+    if (single && only == null && file != null) {
+      only = models
+          .where((m) => m.shown.any((f) => f == file || bookOf[f] == file))
+          .firstOrNull
+          ?.name;
+      if (only != null) await _rebuild(names);
+    }
+    if (left != null) await removeNew(left);
+    await _loadProjects();
+    if (only == null) {
+      await prefs.setStringList(
+        'recent',
+        [dir, ...recent.where((d) => d != dir)].take(10).toList(),
+      );
+    }
+    await _setLast();
     final last = prefs.getString('file:$dir');
     final first =
         file ??
@@ -551,7 +665,13 @@ class AppState extends ChangeNotifier {
     final found = <ModelFiles>[];
     final used = <String>{};
     final gone = <String>{};
-    for (final n in names.where((n) => kindOfFile(n) == FileKind.model)) {
+    if (!names.contains(only)) only = null;
+    for (final n in [
+      if (only != null)
+        only!
+      else
+        ...names.where((n) => kindOfFile(n) == FileKind.model),
+    ]) {
       List<String> list;
       try {
         list = filesOfModel(
@@ -561,9 +681,13 @@ class AppState extends ChangeNotifier {
       } catch (_) {
         list = const []; // not readable: shown without its files
       }
-      found.add(ModelFiles(n, list));
-      used.addAll(list);
-      for (final f in list) {
+      // in a folder the included files are in the list themselves
+      final more = only == null
+          ? const <String>[]
+          : await _ofIncluded(dir, n, list);
+      found.add(ModelFiles(n, list, more));
+      used.addAll([...list, ...more]);
+      for (final f in [...list, ...more]) {
         if (!names.contains(f) && !await files.exists(dir, f)) gone.add(f);
       }
     }
@@ -594,14 +718,22 @@ class AppState extends ChangeNotifier {
     final listed = {
       for (final m in found) ...[
         m.name,
-        for (final f in m.files) ...[f, ?books[f]],
+        for (final f in m.shown) ...[f, ?books[f]],
       ],
     }.map((n) => n.toLowerCase()).toSet();
+    // beside a data file of the same name that is in the list itself
+    final ofSame = {
+      for (final e in books.entries)
+        if (found.any((m) => _baseName(m.name) == _baseName(e.key)))
+          e.value.toLowerCase(),
+    };
     models = [
       for (final m in found)
         ModelFiles(m.name, m.files, [
+          ...m.more,
           for (final n in names)
             if (!listed.contains(n.toLowerCase()) &&
+                !ofSame.contains(n.toLowerCase()) &&
                 const {
                   FileKind.data,
                   FileKind.xls,
@@ -617,6 +749,252 @@ class AppState extends ChangeNotifier {
     if (model != null && !names.contains(model)) model = null;
     unawaited(_readData(dir));
     notifyListeners();
+  }
+
+  /// files named in the files [list] of [model] includes, and so on
+  Future<List<String>> _ofIncluded(
+    String dir,
+    String model,
+    List<String> list,
+  ) async {
+    final result = <String>[], seen = {model};
+    final todo = [...list];
+    while (todo.isNotEmpty) {
+      final f = todo.removeAt(0);
+      if (kindOfFile(f) != FileKind.model || !seen.add(f)) continue;
+      try {
+        final text = documents[f]?.text ?? (await files.read(dir, f)).text;
+        for (final g in filesOfModel(p.basename(f), text)) {
+          // names in an included file belong to its own folder
+          final folder = p.dirname(f);
+          final n = folder == '.' || p.isAbsolute(g)
+              ? g
+              : p.normalize(p.join(folder, g)).replaceAll(r'\', '/');
+          if (n == model || list.contains(n) || result.contains(n)) continue;
+          result.add(n);
+          todo.add(n);
+        }
+      } catch (_) {
+        // reported by cmpl
+      }
+    }
+    return result;
+  }
+
+  /// The files that belong to [model] and their names beside a copy of it with the name [as]: a file that has its name
+  /// from the model gets the new one. [needed]: used by the model, not only with the same name.
+  Future<List<({String name, String to, bool needed})>> companions(
+    String model,
+    String as,
+  ) async {
+    final dir = directory!;
+    final m = models.where((m) => m.name == model).firstOrNull;
+    if (m == null) return const [];
+    final text = documents[model]?.text ?? (await files.read(dir, model)).text;
+    final used = [...m.files, ...await _ofIncluded(dir, model, m.files)];
+    final books = {for (final f in used) ?bookOf[f]};
+    // those of files that only have the name of the model
+    final more = {for (final f in m.shown) ?bookOf[f]};
+    final result = <({String name, String to, bool needed})>[];
+    for (final f in {...used, ...m.shown, ...books, ...more}) {
+      // what is outside of the folder stays where it is
+      if (f == model || p.isAbsolute(f) || p.normalize(f).startsWith('..')) {
+        continue;
+      }
+      if (!await files.exists(dir, f)) continue;
+      final needed = used.contains(f) || books.contains(f);
+      // the files of a new model have its name only until it is saved
+      final follows = needed && !untitled
+          ? namedByModel(model, text, f)
+          : !books.contains(f) &&
+                !more.contains(f) &&
+                _baseName(f) == _baseName(model);
+      result.add((
+        name: f,
+        to: follows ? '${p.withoutExtension(as)}${p.extension(f)}' : f,
+        needed: needed,
+      ));
+    }
+    return result;
+  }
+
+  /// The model as on the screen for a copy beside [files]. A new model names them after itself, that changes with it.
+  Future<Uint8List> modelBeside(
+    String model,
+    Iterable<({String name, String to, bool needed})> files,
+  ) async {
+    final bytes = await contentOf(model);
+    if (!untitled) return bytes;
+    final file = FileText.decode(bytes);
+    var text = file.text;
+    for (final f in files) {
+      if (f.to != f.name && !namedByModel(model, text, f.name)) {
+        text = renameFile(model, text, f.name, f.to);
+      }
+    }
+    return Uint8List.fromList(file.encode(text));
+  }
+
+  /// the file as it is on the screen
+  Future<Uint8List> contentOf(String name) async {
+    if (documents[name] case final d?) {
+      return Uint8List.fromList(d.bytesFor(d.text));
+    }
+    if (workbooks[name] case final b? when b.dirty) {
+      return b.workbook.save(await lib);
+    }
+    return files.readBytes(directory!, name);
+  }
+
+  /// The copy [name] takes the place of [old] in the window, whose changes are only in the copy.
+  Future<void> continueAs(String old, String name) async {
+    await reload(old);
+    if (only == old) only = name;
+    if (expanded.contains(old)) expanded.add(name);
+    await _rebuild(await files.list(directory!));
+    if (documents.containsKey(name) || workbooks.containsKey(name)) {
+      await reload(name);
+    }
+    await _setLast();
+    await open(name);
+  }
+
+  /// Files [model] needs that are not in its folder, or not at all, with those of its included and XlsData files.
+  Future<List<String>> lacking(String model, {bool outside = false}) async {
+    final dir = directory!;
+    final direct = filesOfModel(model, (await _textOf(model)));
+    final all = [...direct, ...await _ofIncluded(dir, model, direct)];
+    final names = await files.list(dir);
+    final result = <String>{};
+    Future<bool> bad(String f) async => outside
+        ? isOutside(f)
+        : !names.contains(f) && !await files.exists(dir, f);
+    for (final f in all) {
+      if (await bad(f)) result.add(f);
+      if (kindOfFile(f) != FileKind.xls || !await files.exists(dir, f)) {
+        continue;
+      }
+      final w = workbookOf(await _textOf(f));
+      if (w == null || w.isEmpty) continue;
+      final book = _bookName(w, names);
+      if (await bad(book)) result.add(book);
+    }
+    return result.toList();
+  }
+
+  Future<String> _textOf(String name) async =>
+      documents[name]?.text ?? (await files.read(directory!, name)).text;
+
+  /// What brings the files of [model] into its folder: new files with their contents, and the texts of files of the
+  /// folder that name them.
+  Future<({Map<String, Uint8List> files, Map<String, String> texts})> bringIn(
+    String model,
+  ) async {
+    final dir = directory!;
+    final copies = <String, Uint8List>{}, texts = <String, String>{};
+    final places = <String, String>{}; // old place -> name in the folder
+    final done = <String>{};
+    String inFolder(String from) => places[from] ??= () {
+      final base = p.posix.basename(from.replaceAll(r'\', '/'));
+      var name = base;
+      for (var i = 2; places.containsValue(name); i++) {
+        name = '${p.withoutExtension(base)}$i${p.extension(base)}';
+      }
+      return name;
+    }();
+
+    /// [from] with the names of the files in the folder
+    Future<String> visit(String from, String text) async {
+      if (!done.add(from)) return text;
+      final outside = isOutside(from);
+      final folder = p.dirname(from);
+      var result = text;
+      Future<void> one(String written, String place, bool book) async {
+        // a file beside one outside comes with it
+        if (isOutside(place)) {
+          final to = inFolder(place);
+          if (!copies.containsKey(to) && await files.exists(dir, place)) {
+            copies[to] = await files.readBytes(dir, place);
+            if (!book && kindOfFile(place) != FileKind.data) {
+              final file = FileText.decode(copies[to]!);
+              final now = await visit(place, file.text);
+              if (now != file.text) {
+                copies[to] = Uint8List.fromList(file.encode(now));
+              }
+            }
+          }
+          if (to != written) {
+            result = book
+                ? renameWorkbook(result, to)
+                : renameFile(p.basename(from), result, written, to);
+          }
+        } else if (!book &&
+            kindOfFile(place) != FileKind.data &&
+            await files.exists(dir, place)) {
+          final old = await _textOf(place), now = await visit(place, old);
+          if (now != old) texts[place] = now;
+        }
+      }
+
+      if (kindOfFile(from) == FileKind.xls) {
+        // the Excel file is searched from the folder of the model
+        final w = workbookOf(text);
+        if (w != null && w.isNotEmpty) await one(w, w, true);
+      } else if (kindOfFile(from) == FileKind.model) {
+        for (final f in filesOfModel(p.basename(from), text)) {
+          final place = folder == '.' || isOutside(f) && p.isAbsolute(f)
+              ? f
+              : p.normalize(p.join(folder, f)).replaceAll(r'\', '/');
+          await one(f, place, false);
+        }
+      }
+      return outside || result != text ? result : text;
+    }
+
+    final old = await _textOf(model), now = await visit(model, old);
+    if (now != old) texts[model] = now;
+    return (files: copies, texts: texts);
+  }
+
+  /// writes new files into the folder and changes [texts] in the editor, where they can be undone
+  Future<void> putIn(
+    Map<String, Uint8List> list, [
+    Map<String, String> texts = const {},
+  ]) async {
+    final dir = directory!;
+    for (final e in list.entries) {
+      await files.write(dir, e.key, e.value);
+      _opening.remove(e.key);
+    }
+    final back = currentFile?.name;
+    for (final e in texts.entries) {
+      (await _openText(e.key)).replaceAll(e.value);
+    }
+    await _rebuild(await files.list(dir));
+    if (texts.isNotEmpty && back != null) await open(back);
+  }
+
+  /// sheets an Excel file needs for the XlsData files that name it
+  Future<List<String>> sheetsFor(String book) async {
+    final result = <String>{};
+    for (final e in bookOf.entries) {
+      if (e.value != book) continue;
+      try {
+        final x = plan(await lib, e.key, await _textOf(e.key));
+        result.addAll([x.sheet, for (final r in x.ranges) r.sheet]);
+      } on XlsDataException {
+        // reported when the model is solved
+      }
+    }
+    return [
+      for (final n in result)
+        if (n.isNotEmpty) n,
+    ];
+  }
+
+  Future<void> renameInModel(String model, String from, String to) async {
+    final d = await _openText(model);
+    d.replaceAll(renameFile(model, d.text, from, to));
   }
 
   static String _baseName(String n) => p.withoutExtension(n).toLowerCase();
