@@ -477,9 +477,9 @@ void main() {
     await shot(t, 'sidebar-start');
     await t.tap(find.byTooltip('Zugehörige Dateien anzeigen').first);
     await t.pump();
-    // named in the model, with its name, neither of them
+    // named in the model, only with its name, neither of them
     expect(side('transport.cdat'), findsOneWidget);
-    expect(side('transport.xdat'), findsOneWidget);
+    expect(side('transport.xdat'), findsNothing);
     expect(side('other.cdat'), findsNothing);
     expect(side('transport.txt'), findsNothing);
     await shot(t, 'sidebar-open');

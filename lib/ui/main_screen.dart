@@ -737,7 +737,7 @@ class MainScreenState extends State<MainScreen> {
     final all = await state.companions(model, to.name);
     var copied = [
       for (final f in all)
-        if (!same || f.needed && f.to != f.name) f,
+        if (!same || f.to != f.name) f,
     ];
     if (!same && !state.untitled && copied.isNotEmpty) {
       if (!mounted) return;
@@ -824,7 +824,7 @@ class MainScreenState extends State<MainScreen> {
       await _saveToDisk({
         to.name,
         for (final f in all)
-          if ((!same || f.needed) && await state.files.exists(dir, f.to)) f.to,
+          if (await state.files.exists(dir, f.to)) f.to,
       }, together: true);
     }
   });

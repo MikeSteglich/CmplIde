@@ -272,6 +272,34 @@ void main() {
     await t.pump(const Duration(seconds: 5));
   }, variant: windows);
 
+  testWidgets('a file leaves the list with its entry in the model', (t) async {
+    write(dir, 'a.xdat', '@source\n%file < a.xlsx >\n');
+    write(dir, 'a.xlsx', '');
+    for (final whole in [true, false]) {
+      await start(t, path: whole ? dir.path : p.join(dir.path, 'a.cmpl'));
+      await t.runAsync(() => state.open('a.cmpl'));
+      Future<List<String>> files(String head) async {
+        state.current!.editor.text = '$head\n$model';
+        await settle(t);
+        return state.models.firstWhere((m) => m.name == 'a.cmpl').shown;
+      }
+
+      expect(await files('%data'), ['a.cdat']);
+      expect(await files('# %data'), isEmpty);
+      expect(await files('%data'), ['a.cdat']);
+      expect(await files('// %data\n/* %xlsdata\n%data\n*/'), isEmpty);
+      expect(await files(''), isEmpty);
+      expect(await files('%xlsdata'), ['a.xdat']);
+      expect(state.bookOf['a.xdat'], 'a.xlsx');
+      expect(await files('#%xlsdata'), isEmpty);
+      expect(state.isListed('a.xlsx'), isFalse);
+      expect(await files('%include "inc.cmpl"'), contains('inc.cmpl'));
+      expect(await files('//%include "inc.cmpl"'), isEmpty);
+      state.current!.editor.text = read(dir, 'a.cmpl');
+      await settle(t);
+    }
+  }, variant: windows);
+
   testWidgets('a missing file is loaded into the folder', (t) async {
     File(p.join(dir.path, 'b.cdat')).deleteSync();
     await start(t, path: p.join(dir.path, 'b.cmpl'));

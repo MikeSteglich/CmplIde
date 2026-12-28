@@ -42,8 +42,7 @@ enum ResultTab { solution, messages, output }
 class ModelFiles {
   final String name;
   final List<String> files; // data and included files as named in the model
-  final List<String>
-  more; // with the name of the model, or named in its included files
+  final List<String> more; // named in its included files
   const ModelFiles(this.name, this.files, [this.more = const []]);
 
   /// as in the list on the left
@@ -135,7 +134,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The list has only files that belong to a model: named in it or with its name, and their Excel files.
+  /// The list has only files that belong to a model: named in it, and their Excel files.
   bool isListed(String name) => models.any(
     (m) => m.name == name || m.shown.any((f) => f == name || bookOf[f] == name),
   );
@@ -715,34 +714,7 @@ class AppState extends ChangeNotifier {
     bookOf
       ..clear()
       ..addAll(books);
-    final listed = {
-      for (final m in found) ...[
-        m.name,
-        for (final f in m.shown) ...[f, ?books[f]],
-      ],
-    }.map((n) => n.toLowerCase()).toSet();
-    // beside a data file of the same name that is in the list itself
-    final ofSame = {
-      for (final e in books.entries)
-        if (found.any((m) => _baseName(m.name) == _baseName(e.key)))
-          e.value.toLowerCase(),
-    };
-    models = [
-      for (final m in found)
-        ModelFiles(m.name, m.files, [
-          ...m.more,
-          for (final n in names)
-            if (!listed.contains(n.toLowerCase()) &&
-                !ofSame.contains(n.toLowerCase()) &&
-                const {
-                  FileKind.data,
-                  FileKind.xls,
-                  FileKind.excel,
-                }.contains(kindOfFile(n)) &&
-                _baseName(n) == _baseName(m.name))
-              n,
-        ]),
-    ];
+    models = found;
     missing
       ..clear()
       ..addAll(gone);
@@ -782,8 +754,8 @@ class AppState extends ChangeNotifier {
   }
 
   /// The files that belong to [model] and their names beside a copy of it with the name [as]: a file that has its name
-  /// from the model gets the new one. [needed]: used by the model, not only with the same name.
-  Future<List<({String name, String to, bool needed})>> companions(
+  /// from the model gets the new one.
+  Future<List<({String name, String to})>> companions(
     String model,
     String as,
   ) async {
@@ -793,26 +765,20 @@ class AppState extends ChangeNotifier {
     final text = documents[model]?.text ?? (await files.read(dir, model)).text;
     final used = [...m.files, ...await _ofIncluded(dir, model, m.files)];
     final books = {for (final f in used) ?bookOf[f]};
-    // those of files that only have the name of the model
-    final more = {for (final f in m.shown) ?bookOf[f]};
-    final result = <({String name, String to, bool needed})>[];
-    for (final f in {...used, ...m.shown, ...books, ...more}) {
+    final result = <({String name, String to})>[];
+    for (final f in {...used, ...books}) {
       // what is outside of the folder stays where it is
       if (f == model || p.isAbsolute(f) || p.normalize(f).startsWith('..')) {
         continue;
       }
       if (!await files.exists(dir, f)) continue;
-      final needed = used.contains(f) || books.contains(f);
       // the files of a new model have its name only until it is saved
-      final follows = needed && !untitled
+      final follows = !untitled
           ? namedByModel(model, text, f)
-          : !books.contains(f) &&
-                !more.contains(f) &&
-                _baseName(f) == _baseName(model);
+          : !books.contains(f) && _baseName(f) == _baseName(model);
       result.add((
         name: f,
         to: follows ? '${p.withoutExtension(as)}${p.extension(f)}' : f,
-        needed: needed,
       ));
     }
     return result;
@@ -821,7 +787,7 @@ class AppState extends ChangeNotifier {
   /// The model as on the screen for a copy beside [files]. A new model names them after itself, that changes with it.
   Future<Uint8List> modelBeside(
     String model,
-    Iterable<({String name, String to, bool needed})> files,
+    Iterable<({String name, String to})> files,
   ) async {
     final bytes = await contentOf(model);
     if (!untitled) return bytes;
