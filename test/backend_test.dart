@@ -57,16 +57,6 @@ void main() {
   setUp(() => dir = Directory.systemTemp.createTempSync('cmpl test'));
   tearDown(() => dir.deleteSync(recursive: true));
 
-  test('solvers of cmpl.opt', () {
-    expect(
-      parseSolvers(
-        'HIGHS   ../a/highs\n# x\nSCIP ../b/scip\nGUROBI  gurobiCmpl\n',
-        (p) => !p.startsWith('../b/scip'),
-      ),
-      ['HIGHS', 'GUROBI'],
-    );
-  });
-
   group('with cmpl', () {
     SolveRequest request(
       String text, {

@@ -67,7 +67,31 @@ abstract class SolveRun {
   Future<void> cancel();
 }
 
+/// Programs of the solvers that CMPL can use but does not bring along, on this computer.
+abstract class SolverSettings {
+  /// names of these solvers
+  List<String> get names;
+
+  /// programs that can be used, by name
+  Future<Map<String, String>> usable();
+
+  /// programs entered by the user, by name
+  Future<Map<String, String>> own();
+
+  /// null: without an entry
+  Future<void> set(String name, String? path);
+
+  /// looks at the usual places
+  Future<String?> find(String name);
+
+  /// Solves a small model with the solver. Returns null if it works, else what cmpl or the solver says.
+  Future<String?> test(String name);
+}
+
 abstract class Backend {
+  /// null on a server
+  SolverSettings? get solverSettings => null;
+
   Future<SolveRun> solve(SolveRequest request);
 
   /// solvers that can be chosen

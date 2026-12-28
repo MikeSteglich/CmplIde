@@ -211,6 +211,9 @@ class AppState extends ChangeNotifier {
 
   RemoteBackend _remote() => RemoteBackend(serverUrl, apiKey, files);
 
+  /// solvers of this computer, null in the browser
+  SolverSettings? get solverSettings => _local?.solverSettings;
+
   /// takes the place of computing from the settings and asks it for its solvers
   Future<void> connect() async {
     final b = backend = onServer ? _remote() : _local!;

@@ -8,6 +8,7 @@ import '../backend/backend.dart';
 import '../backend/backend_remote.dart';
 import '../i18n/strings.dart';
 import 'results_panel.dart' show Choice;
+import 'solver_settings.dart';
 import 'theme.dart';
 
 Future<void> showSettings(BuildContext context, AppState state) =>
@@ -144,7 +145,7 @@ class _SettingsState extends State<_Settings> {
       return AlertDialog(
         title: Text(s('settings'), style: const TextStyle(fontSize: 18)),
         content: SizedBox(
-          width: 500,
+          width: 560,
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -171,6 +172,11 @@ class _SettingsState extends State<_Settings> {
                     onChanged: state.setLook,
                   ),
                 ),
+                if (state.solverSettings case final solvers?) ...[
+                  const SizedBox(height: 8),
+                  SolverSection(state, solvers),
+                  const SizedBox(height: 10),
+                ],
                 const SizedBox(height: 8),
                 Text(
                   s('settings.server').toUpperCase(),

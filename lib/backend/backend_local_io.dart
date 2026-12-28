@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import '../model/cmpl_result.dart';
 import 'backend.dart';
+import 'solver_paths.dart';
 
 const supported = true;
 
@@ -31,9 +32,12 @@ String? findCmplHome() {
 String _binary(String home) =>
     p.normalize(p.join(home, 'bin', Platform.isWindows ? 'cmpl.exe' : 'cmpl'));
 
-class LocalBackend implements Backend {
+class LocalBackend extends Backend {
   final String? home;
-  LocalBackend(this.home);
+
+  /// for tests: in place of the home folder of the user
+  final String? userHome;
+  LocalBackend(this.home, {this.userHome});
 
   @override
   Future<SolveRun> solve(SolveRequest r) async {
@@ -99,26 +103,59 @@ class LocalBackend implements Backend {
   }
 
   @override
-  Future<List<String>> solvers() async {
-    final home = this.home;
-    if (home == null) return const [];
-    final file = File(p.join(home, 'bin', 'cmpl.opt'));
-    if (!await file.exists()) return const [];
-    return parseSolvers(
-      await file.readAsString(),
-      (path) => File(p.join(home, 'bin', path)).existsSync(),
-    );
-  }
+  Future<List<String>> solvers() async => [
+    ...?(await solverSettings?.usable())?.keys,
+  ];
+
+  @override
+  late final SolverSettings? solverSettings = home == null
+      ? null
+      : _Solvers(this, p.join(home!, 'bin'), home: userHome);
 }
 
-/// Solvers of cmpl.opt whose program exists: lines with name and path, relative to the folder of cmpl.
-List<String> parseSolvers(String options, bool Function(String path) exists) =>
-    [
-      for (final line in options.split('\n'))
-        if (RegExp(r'^([A-Za-z]\w*)\s+(\S.*)$').firstMatch(line.trimRight())
-            case final m?)
-          if (exists(m[2]!) || exists('${m[2]}.exe')) m[1]!,
-    ];
+class _Solvers extends SolverPaths implements SolverSettings {
+  final LocalBackend _backend;
+  _Solvers(this._backend, super.bin, {super.home});
+
+  @override
+  List<String> get names => optionalSolvers;
+
+  @override
+  Future<String?> test(String name) async {
+    final dir = await Directory.systemTemp.createTemp('cmplStudio');
+    try {
+      final run = await _backend.solve(
+        SolveRequest(
+          directory: dir.path,
+          modelName: 'test.cmpl',
+          modelText:
+              'var: x: integer[0..10];\nobj: x -> max;\ncon: 2 * x <= 7;\n',
+          solver: name,
+        ),
+      );
+      final lines = <String>[];
+      run.output.listen(
+        (t) => lines.addAll(t.split('\n').where((l) => l.trim().isNotEmpty)),
+      );
+      final limit = Timer(const Duration(seconds: 60), run.cancel);
+      final r = await run.result;
+      limit.cancel();
+      final s = r.solutions;
+      if (s?.solver.toUpperCase() == name &&
+          s!.solutions.firstOrNull?.value == 3) {
+        return null;
+      }
+      return r.messages?.messages.firstOrNull?.description ??
+          (lines.isEmpty ? '' : lines.last.trim());
+    } finally {
+      try {
+        await dir.delete(recursive: true);
+      } on FileSystemException {
+        // still in use, the system clears its folder for temporary files
+      }
+    }
+  }
+}
 
 class _LocalRun implements SolveRun {
   final Process _process;

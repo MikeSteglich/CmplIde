@@ -14,7 +14,7 @@ import 'backend.dart';
 import 'browser.dart';
 import 'files.dart';
 
-class RemoteBackend implements Backend {
+class RemoteBackend extends Backend {
   /// address with /v1/ at the end
   final Uri url;
   final String apiKey;
