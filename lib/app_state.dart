@@ -9,6 +9,7 @@ import 'package:flutter/material.dart' show ThemeMode;
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'backend/archive.dart';
 import 'backend/backend.dart';
 import 'backend/backend_remote.dart';
 import 'backend/browser.dart';
@@ -272,13 +273,138 @@ class AppState extends ChangeNotifier {
 
   Future<void> updateDisk() async {
     final dir = directory;
-    if (dir == null || disk == null) return;
+    if (dir == null) return;
+    if (disk == null) {
+      if (_bundles[dir] case final b?) {
+        final now = await _times(dir);
+        if (dir != directory) return;
+        pending = {
+          for (final e in now.entries)
+            if (b.times[e.key] != e.value) e.key,
+        };
+        notifyListeners();
+      }
+      return;
+    }
     final list = await disk!.pending(dir), folder = await disk!.folderOf(dir);
     if (dir != directory) return;
     pending = list;
     diskFolder = folder;
     notifyListeners();
   }
+
+  //*********** bundle ************
+
+  /// Name of the file the project is kept in with all its files, null: they are files of a folder. The app works with
+  /// a copy: on the desktop in a temporary folder, in the browser as a project like the others.
+  String? bundle;
+
+  /// the open one on the desktop by its temporary folder
+  final Map<
+    String,
+    ({
+      String path,
+      DateTime? time,
+      Map<String, DateTime?> times,
+      Set<String> names,
+    })
+  >
+  _bundles = {};
+  String? get bundlePath => _bundles[directory]?.path;
+
+  Future<Map<String, DateTime?>> _times(String dir) async => {
+    for (final n in {...await files.list(dir), ...documents.keys})
+      if (kindOfFile(n) != FileKind.other) n: await files.modified(dir, n),
+  };
+
+  static Map<String, Uint8List> readBundle(String name, Uint8List bytes) {
+    Map<String, Uint8List> list;
+    try {
+      list = unzip(bytes);
+    } catch (_) {
+      list = const {};
+    }
+    if (!list.keys.any((n) => kindOfFile(n) == FileKind.model)) {
+      throw BackendException('bundle.bad', {'name': name});
+    }
+    return list;
+  }
+
+  /// the model of a bundle that is shown alone, null: there are several
+  static String? modelOf(Iterable<String> names) {
+    final list = names.where(
+      (n) => kindOfFile(n) == FileKind.model && !n.contains('/'),
+    );
+    return list.length == 1 ? list.single : null;
+  }
+
+  /// opens a bundle on the disk, on the desktop
+  Future<void> openBundle(String path) async {
+    final list = readBundle(
+      p.basename(path),
+      await files.readBytes(p.dirname(path), p.basename(path)),
+    );
+    final dir = await files.newPlace(p.basename(path));
+    for (final e in list.entries) {
+      await files.write(dir, e.key, e.value);
+    }
+    _bundles[dir] = (
+      path: path,
+      time: await files.modified(p.dirname(path), p.basename(path)),
+      times: const {},
+      names: list.keys.toSet(),
+    );
+    final model = modelOf(list.keys);
+    await openProject(dir, file: model, single: model != null);
+    await _bundleSaved(dir);
+  }
+
+  Future<void> _bundleSaved(String dir) async {
+    final b = _bundles[dir]!;
+    _bundles[dir] = (
+      path: b.path,
+      time: await files.modified(p.dirname(b.path), p.basename(b.path)),
+      times: await _times(dir),
+      names: b.names,
+    );
+    await updateDisk();
+  }
+
+  /// the files as saved in the copy, without those a solver has left there
+  Future<Uint8List> bundleBytes() async {
+    final dir = directory!, names = _bundles[dir]?.names;
+    final all = await files.all(dir);
+    all.removeWhere(
+      (n, _) =>
+          names != null &&
+          kindOfFile(n) == FileKind.other &&
+          !names.contains(n) &&
+          !isListed(n),
+    );
+    return zip(all);
+  }
+
+  /// Writes the bundle on the desktop; false: another program has changed it, and it was left as it is.
+  Future<bool> writeBundle({bool force = false}) async {
+    final dir = directory!, b = _bundles[dir]!;
+    final folder = p.dirname(b.path), name = p.basename(b.path);
+    final time = await files.modified(folder, name);
+    if (!force && time != null && time != b.time) return false;
+    await files.write(folder, name, await bundleBytes());
+    await _bundleSaved(dir);
+    return true;
+  }
+
+  /// All files of the project or of the model [model] as on the screen.
+  Future<Map<String, Uint8List>> contents(String? model) async => {
+    if (bundle != null)
+      for (final n in unzip(await bundleBytes()).keys) n: await contentOf(n)
+    else if (model != null) ...{
+      model: await contentOf(model),
+      for (final f in await companions(model, model))
+        f.name: await contentOf(f.name),
+    },
+  };
 
   /// files from the disk for the project [dir]; those with the name of an existing one replace it
   Future<void> putFiles(
@@ -310,7 +436,7 @@ class AppState extends ChangeNotifier {
 
   /// The files of the project in the browser, open ones as on the screen. Of a model shown alone only its files.
   Future<Map<String, Uint8List>> projectFiles() async => {
-    ...await store!.all(directory!),
+    ...await files.all(directory!),
     for (final d in documents.values)
       d.name: Uint8List.fromList(d.bytesFor(d.text)),
   }..removeWhere((n, _) => only != null && !isListed(n));
@@ -324,6 +450,10 @@ class AppState extends ChangeNotifier {
 
   Future<void> _remember(String dir, String name) async {
     if (untitled) return;
+    if (_bundles[dir] case final b?) {
+      dir = p.dirname(b.path);
+      name = p.basename(b.path);
+    }
     await prefs.reload(); // another window may have added files
     final e = jsonEncode([dir, name]);
     final old = prefs.getStringList('recentFiles') ?? const [];
@@ -364,7 +494,7 @@ class AppState extends ChangeNotifier {
   Future<String?> lastOpened() async {
     final path = prefs.getString('last') ?? recent.firstOrNull;
     if (path == null) return null;
-    if (kindOfFile(path) == FileKind.model) {
+    if (kindOfFile(path) == FileKind.model || disk == null && isBundle(path)) {
       return await files.exists(p.dirname(path), p.basename(path))
           ? path
           : null;
@@ -376,14 +506,14 @@ class AppState extends ChangeNotifier {
     if (untitled && store == null) return; // its folder is only temporary
     await prefs.setString(
       'last',
-      only == null ? directory! : p.join(directory!, only),
+      bundlePath ?? (only == null ? directory! : p.join(directory!, only)),
     );
   }
 
   Future<void> clearRecent() async {
     await prefs.remove('recentFiles');
     // the open project stays: it is opened again at the next start
-    await prefs.setStringList('recent', [?directory]);
+    await prefs.setStringList('recent', [if (bundlePath == null) ?directory]);
     notifyListeners();
   }
 
@@ -437,6 +567,8 @@ class AppState extends ChangeNotifier {
   Future<void> newModel(String text) async {
     final before = untitled || directory == null
         ? _before
+        : bundlePath != null
+        ? (directory: p.dirname(bundlePath!), whole: false)
         : (directory: directory!, whole: only == null);
     final name = strings('file.untitled');
     final dir = await files.newPlace(name);
@@ -460,7 +592,7 @@ class AppState extends ChangeNotifier {
 
   /// removes the folder of a model that was never saved
   Future<void> removeNew(String dir) async {
-    if (!_isNew(dir)) return;
+    if (_bundles.remove(dir) == null && !_isNew(dir)) return;
     _newPlaces.remove(dir);
     await prefs.setStringList('untitled', [
       ...?prefs.getStringList('untitled')?.where((d) => d != dir),
@@ -479,6 +611,8 @@ class AppState extends ChangeNotifier {
 
   String get projectName => directory == null
       ? ''
+      : bundle != null
+      ? bundle!
       : untitled
       ? strings('file.untitled')
       : p.basename(directory!);
@@ -516,8 +650,12 @@ class AppState extends ChangeNotifier {
     final names = await files.list(dir); // fails before anything is closed
     _close();
     expanded.clear();
-    final left = untitled && directory != dir ? directory : null;
+    final left = (untitled || bundlePath != null) && directory != dir
+        ? directory
+        : null;
     directory = dir;
+    final path = bundlePath;
+    bundle = path == null ? await disk?.bundleOf(dir) : p.basename(path);
     untitled = _isNew(dir);
     only = single && file != null && kindOfFile(file) == FileKind.model
         ? file
@@ -535,7 +673,7 @@ class AppState extends ChangeNotifier {
     }
     if (left != null) await removeNew(left);
     await _loadProjects();
-    if (only == null) {
+    if (only == null && bundlePath == null) {
       await prefs.setStringList(
         'recent',
         [dir, ...recent.where((d) => d != dir)].take(10).toList(),
@@ -938,7 +1076,11 @@ class AppState extends ChangeNotifier {
     final dir = directory!;
     for (final e in list.entries) {
       await files.write(dir, e.key, e.value);
-      _opening.remove(e.key);
+      if (documents.containsKey(e.key) || workbooks.containsKey(e.key)) {
+        await reload(e.key);
+      } else {
+        _opening.remove(e.key);
+      }
     }
     final back = currentFile?.name;
     for (final e in texts.entries) {
@@ -946,6 +1088,7 @@ class AppState extends ChangeNotifier {
     }
     await _rebuild(await files.list(dir));
     if (texts.isNotEmpty && back != null) await open(back);
+    await updateDisk();
   }
 
   /// sheets an Excel file needs for the XlsData files that name it
@@ -1077,12 +1220,14 @@ class AppState extends ChangeNotifier {
       final data = d.workbook.save(await lib);
       await files.write(directory!, d.name, data);
       d.saved(data, await files.modified(directory!, d.name));
+      await updateDisk();
       return;
     }
     if (d is! Document) return;
     final text = d.text;
     await files.write(directory!, d.name, d.bytesFor(text));
     d.saved(text, await files.modified(directory!, d.name));
+    await updateDisk();
   }
 
   Future<void> saveAll() async {

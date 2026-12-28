@@ -6,6 +6,10 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:path/path.dart' as p;
 
+/// ending of a bundle: a model with all its files in one ZIP file
+const bundleEnding = '.cmplz';
+bool isBundle(String name) => name.toLowerCase().endsWith(bundleEnding);
+
 Uint8List zip(Map<String, Uint8List> files) {
   final a = Archive();
   files.forEach((name, bytes) => a.add(ArchiveFile.bytes(name, bytes)));

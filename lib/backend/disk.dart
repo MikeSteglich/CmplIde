@@ -2,6 +2,8 @@
 /// Edge) reads and writes files the user has chosen, the others only read them once.
 library;
 
+import 'dart:typed_data';
+
 import 'bundle.dart';
 import 'files.dart';
 
@@ -53,6 +55,31 @@ abstract class Disk {
   /// the user wants the project only in the browser
   Future<void> stayInBrowser(String dir);
   Future<bool> staysInBrowser(String dir);
+
+  /// The project [dir] is kept in the bundle [name] from now on, in the file [handle] if the browser can write it. All
+  /// its files are as in the bundle.
+  Future<void> linkBundle(String dir, String name, [Object? handle]);
+
+  /// name of the bundle of the project, null: none
+  Future<String?> bundleOf(String dir);
+
+  /// whether another program has changed the bundle
+  Future<bool> bundleChanged(String dir);
+
+  /// Writes the bundle; unplaced: the browser cannot do it.
+  Future<DiskResult> writeBundle(
+    String dir,
+    Uint8List bytes, {
+    bool force = false,
+  });
+
+  /// Place for a new file chosen by the user, in a browser that writes; null: none.
+  Future<({String name, Object handle})?> pickNew(String name);
+  Future<void> writeTo(Object handle, Uint8List bytes);
+
+  /// file [name] of a chosen folder, null if there is none
+  Future<Object?> fileIn(Object folder, String name, {bool create = false});
+  Future<Uint8List> read(Object handle);
 
   /// name of the folder on the disk, null: none
   Future<String?> folderOf(String dir);

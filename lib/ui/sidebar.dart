@@ -44,7 +44,11 @@ class Sidebar extends StatelessWidget {
           if (state.disk != null && state.directory != null)
             Tooltip(
               message: s(
-                !state.disk!.writes
+                state.bundle != null
+                    ? !state.disk!.writes
+                          ? 'web.placeBundleDownload'
+                          : 'web.placeBundle'
+                    : !state.disk!.writes
                     ? 'web.placeDownloadText'
                     : state.diskFolder == null
                     ? 'web.placeFilesText'
@@ -66,7 +70,9 @@ class Sidebar extends StatelessWidget {
                       child: Text(
                         !state.disk!.writes
                             ? s('web.placeDownload')
-                            : state.diskFolder ?? s('web.placeFiles'),
+                            : state.bundle ??
+                                  state.diskFolder ??
+                                  s('web.placeFiles'),
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 12, color: Ui.textSecondary),
                       ),

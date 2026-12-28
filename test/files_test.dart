@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:cmpl_ide/app_state.dart';
+import 'package:cmpl_ide/backend/archive.dart';
 import 'package:cmpl_ide/backend/backend_local_io.dart';
 import 'package:cmpl_ide/backend/files_io.dart';
 import 'package:cmpl_ide/model/cmpl_model.dart';
@@ -125,6 +126,12 @@ void main() {
     await settle(t);
   }
 
+  Future<void> saveAs(WidgetTester t, String kind) async {
+    await menu(t, 'Speichern unter …');
+    await t.tap(find.textContaining(kind));
+    await settle(t);
+  }
+
   final windows = TargetPlatformVariant.only(TargetPlatform.windows);
 
   testWidgets('Open shows one model, Open folder all', (t) async {
@@ -209,7 +216,7 @@ void main() {
     state.current!.editor.text = '${state.current!.text}# changed\n';
     await t.pump();
     panels.save = p.join(dir.path, 'c.cmpl');
-    await menu(t, 'Speichern unter …');
+    await saveAs(t, 'CMPL-Modell');
     expect(find.byType(AlertDialog), findsNothing);
     expect(read(dir, 'a.cmpl'), before);
     expect(read(dir, 'c.cmpl'), '$before# changed\n');
@@ -227,7 +234,7 @@ void main() {
     await start(t, path: p.join(dir.path, 'a.cmpl'));
     write(other, 'rest.cdat', 'mine');
     panels.save = p.join(other.path, 'c.cmpl');
-    await menu(t, 'Speichern unter …');
+    await saveAs(t, 'CMPL-Modell');
     await t.tap(find.text('Mitkopieren'));
     await settle(t);
     // an existing file only after a question
@@ -249,7 +256,7 @@ void main() {
 
     // only the model
     panels.save = p.join(dir.path, 'd.cmpl');
-    await menu(t, 'Speichern unter …');
+    await saveAs(t, 'CMPL-Modell');
     await t.tap(find.text('Nur das Modell'));
     await settle(t);
     expect(names(dir), contains('d.cmpl'));
@@ -262,13 +269,171 @@ void main() {
     await t.runAsync(() => state.open('b.cdat'));
     await t.pump();
     panels.save = p.join(dir.path, 'neu.cdat');
-    await menu(t, 'Speichern unter …');
+    await saveAs(t, 'Nur b.cdat');
     await t.tap(find.text('Neue Datei verwenden'));
     await settle(t);
     expect(read(dir, 'neu.cdat'), read(dir, 'b.cdat'));
     expect(state.currentFile!.name, 'neu.cdat');
     expect(state.documents['b.cmpl']!.text, startsWith('%data neu.cdat\n'));
     expect(state.isDirty('b.cmpl'), isTrue);
+    await t.pump(const Duration(seconds: 5));
+  }, variant: windows);
+
+  Map<String, String> inBundle(Directory d, String name) => {
+    for (final e in unzip(File(p.join(d.path, name)).readAsBytesSync()).entries)
+      e.key: String.fromCharCodes(e.value),
+  };
+
+  testWidgets('a bundle: save as, change, save, open again', (t) async {
+    await start(t, path: p.join(dir.path, 'a.cmpl'));
+    final before = names(dir);
+    final path = panels.save = p.join(other.path, 'plan.cmplz');
+    await saveAs(t, 'CMPL-Mappe');
+    expect(panels.asked!.suggestedName, 'a.cmplz');
+    expect(inBundle(other, 'plan.cmplz').keys, {
+      'a.cmpl',
+      'a.cdat',
+      'rest.cdat',
+      'inc.cmpl',
+      'deep.cdat',
+    });
+    expect(names(dir), before);
+    expect(state.bundle, 'plan.cmplz');
+    expect(state.only, isNull); // the included file is a model, too
+    expect(state.recentFiles.first.name, 'plan.cmplz');
+    expect(state.prefs.getString('last'), path);
+    final copy = state.directory!;
+    await t.pump(const Duration(seconds: 5));
+
+    await t.runAsync(() => state.open('a.cdat'));
+    state.current!.editor.text = '%n < 6 >\n';
+    await t.pump();
+    await menu(t, 'Speichern');
+    expect(inBundle(other, 'plan.cmplz')['a.cdat'], '%n < 6 >\n');
+    expect(read(dir, 'a.cdat'), '%n < 5 >\n');
+    expect(state.unsaved, isEmpty);
+    expect(state.pending, isEmpty);
+    await t.pump(const Duration(seconds: 5));
+
+    // changed by another program
+    final other2 = zip({
+      ...unzip(File(path).readAsBytesSync()),
+      'more.txt': File(path).readAsBytesSync(),
+    });
+    File(path)
+      ..writeAsBytesSync(other2)
+      ..setLastModifiedSync(DateTime.now().add(const Duration(seconds: 9)));
+    state.current!.editor.text = '%n < 8 >\n';
+    await t.pump();
+    await menu(t, 'Speichern');
+    expect(find.textContaining('hat die Mappe geändert'), findsOneWidget);
+    await t.tap(find.text('Abbrechen'));
+    await settle(t);
+    expect(File(path).readAsBytesSync(), other2);
+    // not in the bundle yet, so it is not lost
+    panels.open = p.join(dir.path, 'b.cmpl');
+    await menu(t, 'Öffnen …');
+    expect(find.text('Änderungen speichern?'), findsOneWidget);
+    await t.tap(find.text('Nicht speichern'));
+    await settle(t);
+    expect(state.only, 'b.cmpl');
+    expect(state.bundle, isNull);
+    expect(Directory(copy).existsSync(), isFalse);
+
+    // the files that do not belong to CMPL stay in it
+    panels.open = path;
+    await menu(t, 'Öffnen …');
+    expect(state.bundle, 'plan.cmplz');
+    await t.runAsync(() => state.open('a.cdat'));
+    expect(state.current!.text, '%n < 6 >\n');
+    state.current!.editor.text = '%n < 9 >\n';
+    await t.pump();
+    await menu(t, 'Speichern');
+    final now = inBundle(other, 'plan.cmplz');
+    expect(now['a.cdat'], '%n < 9 >\n');
+    expect(now.keys, contains('more.txt'));
+    await t.pump(const Duration(seconds: 5));
+  }, variant: windows);
+
+  testWidgets('a new model as a bundle, and the files out of it', (t) async {
+    await start(t);
+    await menu(t, 'Neues Modell');
+    final place = state.directory!;
+    state.current!.editor.text = '%data\n$model';
+    await t.runAsync(() => state.createFile('Unbenannt.cdat', '%n < 3 >\n'));
+    await t.pump();
+    panels.save = p.join(other.path, 'plan'); // without the ending
+    await saveAs(t, 'CMPL-Mappe');
+    expect(names(other), ['plan.cmplz']);
+    expect(inBundle(other, 'plan.cmplz').keys, {'plan.cmpl', 'plan.cdat'});
+    expect(state.only, 'plan.cmpl');
+    expect(state.untitled, isFalse);
+    expect(Directory(place).existsSync(), isFalse);
+    await t.pump(const Duration(seconds: 5));
+
+    // as on the screen, and existing files only after a question
+    await t.runAsync(() => state.open('plan.cdat'));
+    state.current!.editor.text = '%n < 4 >\n';
+    await t.pump();
+    write(other, 'plan.cdat', 'mine');
+    panels.folder = other.path;
+    Future<void> export(String entry) async {
+      await t.tap(find.text('Ablage'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Exportieren'));
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(MenuItemButton, entry));
+      await settle(t);
+    }
+
+    await export('Alle Dateien …');
+    expect(find.textContaining('mit anderem Inhalt'), findsOneWidget);
+    expect(read(other, 'plan.cdat'), 'mine');
+    await t.tap(find.text('Ersetzen'));
+    await settle(t);
+    expect(read(other, 'plan.cdat'), '%n < 4 >\n');
+    expect(read(other, 'plan.cmpl'), startsWith('%data\n'));
+    expect(state.bundle, 'plan.cmplz');
+    await t.pump(const Duration(seconds: 5));
+    panels.save = p.join(other.path, 'copy.cdat');
+    await export('Aktuelle Datei …');
+    expect(read(other, 'copy.cdat'), '%n < 4 >\n');
+    expect(state.currentFile!.dirty, isTrue);
+    await t.pump(const Duration(seconds: 5));
+
+    // and back
+    write(other, 'excel.cdat', '%n < 11 >\n');
+    panels.open = p.join(other.path, 'excel.cdat');
+    await menu(t, 'Aktuelle Datei ersetzen …');
+    await t.tap(find.text('Ersetzen'));
+    await settle(t);
+    expect(state.current!.text, '%n < 11 >\n');
+    await menu(t, 'Speichern');
+    expect(inBundle(other, 'plan.cmplz')['plan.cdat'], '%n < 11 >\n');
+    await t.pump(const Duration(seconds: 5));
+  }, variant: windows);
+
+  testWidgets('a file that is no bundle', (t) async {
+    await start(t, path: p.join(dir.path, 'b.cmpl'));
+    write(other, 'bad.cmplz', 'text');
+    panels.open = p.join(other.path, 'bad.cmplz');
+    await menu(t, 'Öffnen …');
+    expect(find.textContaining('keine CMPL-Mappe'), findsOneWidget);
+    expect(state.only, 'b.cmpl');
+  }, variant: windows);
+
+  testWidgets('files from outside of the folder come into the bundle', (
+    t,
+  ) async {
+    final sub = Directory(p.join(dir.path, 'model'))..createSync();
+    write(dir, 'model/x.cmpl', '%data ../b.cdat\n$model');
+    await start(t, path: p.join(sub.path, 'x.cmpl'));
+    panels.save = p.join(other.path, 'x.cmplz');
+    await saveAs(t, 'CMPL-Mappe');
+    final now = inBundle(other, 'x.cmplz');
+    expect(now.keys, {'x.cmpl', 'b.cdat'});
+    expect(now['x.cmpl'], startsWith('%data b.cdat\n'));
+    expect(read(dir, 'model/x.cmpl'), startsWith('%data ../b.cdat\n'));
     await t.pump(const Duration(seconds: 5));
   }, variant: windows);
 
@@ -369,7 +534,7 @@ void main() {
       await settle(t);
     }
     panels.save = p.join(other.path, 'plan.cmpl');
-    await menu(t, 'Speichern unter …');
+    await saveAs(t, 'CMPL-Modell');
     expect(names(other), ['Unbenannt.xlsx', 'plan.cmpl', 'plan.xdat']);
     expect(read(other, 'plan.cmpl'), startsWith('%xlsdata plan.xdat\n'));
     expect(state.missing, isEmpty);

@@ -22,11 +22,15 @@ extension type _Link._(JSObject _) implements JSObject {
     int disk,
     int browser,
     bool stays,
+
+    /// name of the bundle, for the key of [_bundle]
+    String name,
   });
   external web.FileSystemHandle? get handle;
   external int? get disk;
   external int? get browser;
   external bool? get stays;
+  external String? get name;
 }
 
 extension type _Mode._(JSObject _) implements JSObject {
@@ -367,19 +371,28 @@ class _Disk implements Disk {
     String name, {
     bool create = false,
   }) async {
-    var folder = (await _get(dir))?.handle as web.FileSystemDirectoryHandle?;
-    if (folder == null) return null;
+    final folder = (await _get(dir))?.handle as web.FileSystemDirectoryHandle?;
+    return folder == null ? null : _fileIn(folder, name, create: create);
+  }
+
+  static Future<web.FileSystemFileHandle?> _fileIn(
+    web.FileSystemDirectoryHandle top,
+    String name, {
+    bool create = false,
+  }) async {
+    final p = path.posix;
+    var folder = top;
     try {
       final parts = p.split(name);
       for (final x in parts.take(parts.length - 1)) {
-        folder = await folder!
+        folder = await folder
             .getDirectoryHandle(
               x,
               web.FileSystemGetDirectoryOptions(create: create),
             )
             .toDart;
       }
-      return await folder!
+      return await folder
           .getFileHandle(
             parts.last,
             web.FileSystemGetFileOptions(create: create),
@@ -429,6 +442,14 @@ class _Disk implements Disk {
         return DiskResult.changed;
       }
     }
+    await writeTo(h, bytes);
+    await _synced(dir, name, h);
+    return DiskResult.written;
+  }
+
+  @override
+  Future<void> writeTo(Object handle, Uint8List bytes) async {
+    final h = handle as web.FileSystemFileHandle;
     // The browser writes a second file, which replaces the old one only when it is closed.
     final out = await h.createWritable().toDart;
     try {
@@ -443,20 +464,109 @@ class _Disk implements Disk {
       rethrow;
     }
     if (!_same(await _bytes(h), bytes)) {
-      throw StateError('$name: the file on the disk is not complete');
+      throw StateError('${h.name}: the file on the disk is not complete');
     }
-    await _synced(dir, name, h);
+  }
+
+  //*********** bundle ************
+
+  /// the bundle among the files of a project, hidden so that it is none of them
+  static const _bundle = '.bundle';
+
+  @override
+  Future<void> linkBundle(String dir, String name, [Object? handle]) async {
+    final h = handle as web.FileSystemFileHandle?;
+    for (final n in (await _files.all(dir)).keys) {
+      await downloaded(dir, n);
+    }
+    await _db.put(
+      _key(dir, _bundle),
+      h == null
+          ? _Link(name: name)
+          : _Link(
+              name: name,
+              handle: h,
+              disk: (await h.getFile().toDart).lastModified,
+            ),
+    );
+  }
+
+  @override
+  Future<String?> bundleOf(String dir) async =>
+      (await _get(_key(dir, _bundle)))?.name;
+
+  @override
+  Future<bool> bundleChanged(String dir) async {
+    final l = await _get(_key(dir, _bundle));
+    final h = l?.handle as web.FileSystemFileHandle?;
+    if (h == null) return false;
+    try {
+      return (await h.getFile().toDart).lastModified != l!.disk;
+    } catch (e) {
+      // deleted or moved on the disk: written again
+      if ('$e'.contains('NotFoundError')) return false;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<DiskResult> writeBundle(
+    String dir,
+    Uint8List bytes, {
+    bool force = false,
+  }) async {
+    final l = await _get(_key(dir, _bundle));
+    final h = l?.handle;
+    if (h == null) return DiskResult.unplaced;
+    if (!force && await bundleChanged(dir)) return DiskResult.changed;
+    await writeTo(h, bytes);
+    await linkBundle(dir, l!.name!, h);
     return DiskResult.written;
   }
 
   @override
+  Future<({String name, Object handle})?> pickNew(String name) async {
+    final r = await _picker(
+      'showSaveFilePicker',
+      {
+            'suggestedName': name,
+            'types': [
+              {
+                'description': 'CMPL',
+                'accept': {
+                  'application/octet-stream': [path.extension(name)],
+                },
+              },
+            ],
+          }.jsify()!
+          as JSObject,
+    );
+    if (r == null) return null;
+    final h = r as web.FileSystemFileHandle;
+    return (name: h.name, handle: h as Object);
+  }
+
+  @override
+  Future<Object?> fileIn(Object folder, String name, {bool create = false}) =>
+      _fileIn(folder as web.FileSystemDirectoryHandle, name, create: create);
+
+  @override
+  Future<Uint8List> read(Object handle) =>
+      _bytes(handle as web.FileSystemFileHandle);
+
+  @override
   Future<Set<String>> pending(String dir) async {
     final folder = await folderOf(dir) != null;
+    final bundle = await bundleOf(dir) != null;
     final result = <String>{};
     for (final name in await _files.list(dir)) {
       final l = await _get(_key(dir, name));
       final old = l != null && l.browser != await _time(dir, name);
-      if (l?.handle == null ? folder || (!writes && old) : old) {
+      if (bundle
+          ? l == null || old
+          : l?.handle == null
+          ? folder || (!writes && old)
+          : old) {
         result.add(name);
       }
     }
@@ -470,6 +580,7 @@ class _Disk implements Disk {
   Future<void> pull(String dir, {Iterable<String>? names}) async {
     for (final key in await _db.keys(dir)) {
       final name = p.relative(key, from: dir);
+      if (name == _bundle) continue; // read again when it is opened
       if (names != null && !names.contains(name)) continue;
       final l = await _get(key);
       final h = l?.handle as web.FileSystemFileHandle?;

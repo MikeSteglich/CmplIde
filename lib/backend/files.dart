@@ -72,6 +72,9 @@ abstract class ProjectFiles {
   /// folder of the app for a model that has no place yet
   Future<String> newPlace(String name);
   Future<void> removePlace(String dir);
+
+  /// all files with their path in the folder, without hidden ones
+  Future<Map<String, Uint8List>> all(String dir);
 }
 
 /// Projects kept by the app itself, in the browser.
@@ -80,9 +83,6 @@ abstract class ProjectStore {
 
   /// new project with [files], returns its folder; the name gets a number if there is one like it
   Future<String> create(String name, Map<String, List<int>> files);
-
-  /// all files with their path in the project
-  Future<Map<String, Uint8List>> all(String dir);
 }
 
 ProjectFiles createFiles() => impl.createFiles();

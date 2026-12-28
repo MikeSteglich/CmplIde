@@ -57,6 +57,14 @@ class LocalFiles implements ProjectFiles {
     return s.type == FileSystemEntityType.notFound ? null : s.modified;
   }
 
+  @override
+  Future<Map<String, Uint8List>> all(String dir) async => {
+    await for (final f in Directory(dir).list(recursive: true))
+      if (p.split(p.relative(f.path, from: dir)) case final parts
+          when f is File && !parts.any((x) => x.startsWith('.')))
+        parts.join('/'): await f.readAsBytes(),
+  };
+
   static final _places = <String>{};
 
   @override

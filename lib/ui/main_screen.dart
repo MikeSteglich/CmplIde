@@ -18,6 +18,7 @@ import '../backend/backend.dart';
 import '../backend/browser.dart';
 import '../backend/bundle.dart';
 import '../backend/disk.dart';
+import '../backend/files.dart';
 import '../backend/system.dart';
 import '../document.dart';
 import '../i18n/strings.dart';
@@ -144,6 +145,7 @@ class MainScreenState extends State<MainScreen> {
     ];
     final names = {
       if (await state.hasNewFiles()) state.only!,
+      if (state.bundlePath != null && state.pending.isNotEmpty) state.bundle!,
       for (final d in unsaved()) d.name,
     };
     if (names.isNotEmpty) {
@@ -159,6 +161,7 @@ class MainScreenState extends State<MainScreen> {
         final fresh = state.untitled;
         await _save(unsaved(), const {}, true);
         if (fresh ? state.untitled : unsaved().isNotEmpty) return false;
+        if (state.bundlePath != null && state.pending.isNotEmpty) return false;
       }
     }
     await state.cancel();
@@ -167,12 +170,18 @@ class MainScreenState extends State<MainScreen> {
 
   Future<bool> leaveApp() async {
     if (!await leave()) return false;
-    if (state.untitled) await state.removeNew(state.directory!);
+    if (state.untitled || state.bundlePath != null) {
+      await state.removeNew(state.directory!);
+    }
     return true;
   }
 
-  /// opens a folder with all its models, or a model alone
+  /// opens a folder with all its models, a model alone, or a bundle
   Future<void> openPath(String path) => _try(() async {
+    if (state.store == null && isBundle(path)) {
+      await state.openBundle(path);
+      return;
+    }
     final file = kindOfFile(path) == FileKind.model;
     await state.openProject(
       file ? p.dirname(path) : path,
@@ -193,12 +202,12 @@ class MainScreenState extends State<MainScreen> {
 
   /// "Open": one model with its files
   Future<void> _openModel() async {
-    if (state.store != null) return _openInBrowser(single: true);
+    if (state.store != null) return _openFilesOrFolder();
     if (!await leave()) return;
     await _try(() async {
       final f = await openFile(
         acceptedTypeGroups: [
-          const XTypeGroup(label: 'CMPL', extensions: ['cmpl']),
+          const XTypeGroup(label: 'CMPL', extensions: ['cmpl', 'cmplz']),
         ],
       );
       if (f != null) await openPath(f.path);
@@ -218,22 +227,28 @@ class MainScreenState extends State<MainScreen> {
   /// Files chosen by the user with their contents, those of a ZIP file unpacked; null: none. The browser keeps the way
   /// back to the file on the disk if it can write it, but not into a ZIP file.
   Future<(Picked, Map<String, Uint8List>)?> _pick() async {
-    const types = ['cmpl', 'cdat', 'xdat', 'xlsx', 'zip'];
+    final chosen = await _pickFiles();
+    return chosen == null ? null : _unpack(chosen);
+  }
+
+  Future<Picked?> _pickFiles() async {
+    const types = ['cmpl', 'cmplz', 'cdat', 'xdat', 'xlsx', 'zip'];
     final Picked? chosen;
     if (state.disk!.writes) {
       chosen = await state.disk!.pickFiles([for (final x in types) '.$x']);
     } else {
       final list = await openFiles(
         acceptedTypeGroups: [
-          const XTypeGroup(label: 'CMPL', extensions: types),
+          // an iPad does not let the user choose files with an ending it does not know
+          if (defaultTargetPlatform != TargetPlatform.iOS)
+            const XTypeGroup(label: 'CMPL', extensions: types),
         ],
       );
       chosen = Picked('', [
         for (final f in list) FolderFile(f.name, f.readAsBytes),
       ]);
     }
-    if (chosen == null || chosen.files.isEmpty) return null;
-    return _unpack(chosen);
+    return chosen == null || chosen.files.isEmpty ? null : chosen;
   }
 
   Future<(Picked, Map<String, Uint8List>)?> _unpack(Picked chosen) async {
@@ -241,7 +256,7 @@ class MainScreenState extends State<MainScreen> {
     String? zip;
     for (final f in chosen.files) {
       final bytes = await f.read();
-      if (p.extension(f.name).toLowerCase() != '.zip') {
+      if (p.extension(f.name).toLowerCase() != '.zip' && !isBundle(f.name)) {
         contents[f.name] = bytes;
         files.add(f);
         continue;
@@ -270,13 +285,72 @@ class MainScreenState extends State<MainScreen> {
     if (!await leave()) return;
     await _try(() async {
       if (!state.disk!.writes && !picksFolders) {
-        if (await _pick() case (final chosen, final contents)?) {
-          await _start(chosen, contents, single: single);
-        }
+        if (await _pickFiles() case final chosen?) await _openPicked(chosen);
       } else if (await _pickFolder() case final chosen?) {
         await _openChosen(chosen, single: single);
       }
     });
+  }
+
+  /// "Open" in the browser: its window for the choice shows either files or folders
+  Future<void> _openFilesOrFolder() async {
+    if (!await leave() || !mounted) return;
+    final texts = [s('web.openFiles'), s('web.openFolder')];
+    final kind = picksFolders || state.disk!.writes
+        ? await choose(context, s('web.openWhat'), texts)
+        : texts.first;
+    if (kind == null) return;
+    await _try(() async {
+      if (kind == texts.first) {
+        if (await _pickFiles() case final chosen?) await _openPicked(chosen);
+      } else if (await _pickFolder() case final chosen?) {
+        await _openChosen(chosen, single: true);
+      }
+    });
+  }
+
+  /// chosen files: a bundle, or models and data
+  Future<void> _openPicked(Picked chosen) async {
+    final b = chosen.files.where((f) => isBundle(f.name)).firstOrNull;
+    if (b != null) return _openBundle(b);
+    if (await _unpack(chosen) case (final c, final contents)?) {
+      await _start(c, contents, single: true);
+    }
+  }
+
+  /// a bundle in the browser
+  Future<void> _openBundle(FolderFile file) async {
+    final disk = state.disk!;
+    final list = AppState.readBundle(file.name, await file.read());
+    var dir = await disk.projectOf(Picked('', [file]));
+    if (dir != null && await disk.bundleOf(dir) == null) dir = null;
+    if (dir == null) {
+      dir = await state.store!.create(
+        p.basenameWithoutExtension(file.name),
+        list,
+      );
+      await disk.linkBundle(dir, file.name, file.handle);
+    } else if (await disk.bundleChanged(dir)) {
+      var take = true;
+      if ((await disk.pending(dir)).isNotEmpty) {
+        if (!mounted) return;
+        final answer = await ask(context, file.name, s('bundle.newer'), [
+          (s('cancel'), null),
+          (s('file.keepMine'), false),
+          (s('web.takeDisk'), true),
+        ]);
+        if (answer == null) return;
+        take = answer;
+      }
+      if (take) {
+        for (final e in list.entries) {
+          await state.files.write(dir, e.key, e.value);
+        }
+        await disk.linkBundle(dir, file.name, file.handle);
+      }
+    }
+    final model = AppState.modelOf((await state.files.all(dir)).keys);
+    await state.openProject(dir, file: model, single: model != null);
   }
 
   Future<void> _openChosen(Picked chosen, {required bool single}) async {
@@ -321,8 +395,8 @@ class MainScreenState extends State<MainScreen> {
     await _try(() async {
       if (chosen.name.isNotEmpty) {
         await _openChosen(chosen, single: true);
-      } else if (await _unpack(chosen) case (final c, final contents)?) {
-        await _start(c, contents, single: true);
+      } else if (chosen.files.isNotEmpty) {
+        await _openPicked(chosen);
       }
     });
   }
@@ -361,7 +435,7 @@ class MainScreenState extends State<MainScreen> {
       );
     } else {
       // opening brings the files up to date, only new ones are missing
-      final here = await state.store!.all(old);
+      final here = await state.files.all(old);
       from.removeWhere((n, _) => here.containsKey(n));
       await state.putFiles(old, {
         for (final n in from.keys) n: contents[n]!,
@@ -415,6 +489,47 @@ class MainScreenState extends State<MainScreen> {
 
     void note(String key, [Map<String, Object> args = const {}]) {
       if (mounted) showNote(context, s(key, args));
+    }
+
+    if (state.bundle case final name?) {
+      final allowed = await disk.allow(dir, const ['.bundle']);
+      await inBrowser();
+      final bytes = await state.bundleBytes();
+      if (!disk.writes) {
+        download(name, bytes);
+        await disk.linkBundle(dir, name);
+        await state.updateDisk();
+        note('web.downloaded', {'files': name});
+        return;
+      }
+      if (!allowed) {
+        await state.updateDisk();
+        note('web.notAllowed');
+        return;
+      }
+      try {
+        var r = await disk.writeBundle(dir, bytes);
+        if (r == DiskResult.changed) {
+          if (!await _replaceBundle(name)) return;
+          r = await disk.writeBundle(dir, bytes, force: true);
+        }
+        if (r == DiskResult.unplaced) {
+          download(name, bytes);
+          await disk.linkBundle(dir, name);
+        }
+        note(r == DiskResult.unplaced ? 'web.downloaded' : 'web.written', {
+          'files': name,
+        });
+      } catch (e) {
+        if (mounted) {
+          await ask<void>(context, s('error'), '${s('web.notWritten')}\n\n$e', [
+            (s('ok'), null),
+          ]);
+        }
+      } finally {
+        await state.updateDisk();
+      }
+      return;
     }
 
     if (!disk.writes) {
@@ -511,13 +626,14 @@ class MainScreenState extends State<MainScreen> {
     }
   }
 
+  /// all files of a model in one file, which can be opened again as it is
   Future<void> _downloadZip(Set<String> names) async {
     final dir = state.directory!;
     final base = state.only == null
         ? state.projectName
         : p.withoutExtension(state.only!);
     download(
-      '$base.zip',
+      '$base$bundleEnding',
       zip({for (final n in names) n: await state.files.readBytes(dir, n)}),
     );
     for (final n in names) {
@@ -525,7 +641,7 @@ class MainScreenState extends State<MainScreen> {
     }
     await state.updateDisk();
     if (mounted) {
-      showNote(context, s('web.downloaded', {'files': '$base.zip'}));
+      showNote(context, s('web.downloaded', {'files': '$base$bundleEnding'}));
     }
   }
 
@@ -595,6 +711,8 @@ class MainScreenState extends State<MainScreen> {
   }
 
   Future<void> _openRecentFile(RecentFile f) => _try(() async {
+    final path = p.join(f.directory, f.name);
+    if (path == state.bundlePath) return;
     if (!await state.recentExists(f)) {
       throw BackendException('recentMissing', {
         'name': p.join(f.directory, f.name),
@@ -603,6 +721,7 @@ class MainScreenState extends State<MainScreen> {
     if (f.directory == state.directory && state.isListed(f.name)) {
       await state.open(f.name);
     } else if (await leave()) {
+      if (state.store == null && isBundle(f.name)) return openPath(path);
       await state.openProject(f.directory, file: f.name, single: true);
     }
   });
@@ -641,6 +760,13 @@ class MainScreenState extends State<MainScreen> {
 
   //*********** save as ************
 
+  /// where the panels of the system begin
+  String? get _folder => state.untitled
+      ? state.placeForNew
+      : state.bundlePath != null
+      ? p.dirname(state.bundlePath!)
+      : state.directory;
+
   static String _withExtension(String name, String ext) =>
       p.extension(name).toLowerCase() == ext ? name : '$name$ext';
 
@@ -652,7 +778,7 @@ class MainScreenState extends State<MainScreen> {
     if (state.store == null) {
       final to = await getSaveLocation(
         suggestedName: name,
-        initialDirectory: state.untitled ? state.placeForNew : state.directory,
+        initialDirectory: _folder,
         acceptedTypeGroups: [
           XTypeGroup(label: 'CMPL', extensions: [ext.substring(1)]),
         ],
@@ -684,7 +810,7 @@ class MainScreenState extends State<MainScreen> {
     if (v == null || !_goodName(v.single)) return null;
     final to = _withExtension(v.single, ext);
     if (!state.disk!.writes) {
-      if (state.untitled) {
+      if (state.untitled || state.bundle != null) {
         return (
           dir: null,
           name: to,
@@ -718,8 +844,219 @@ class MainScreenState extends State<MainScreen> {
       await state.files.exists(dir, name) &&
       !listEquals(await state.files.readBytes(dir, name), bytes);
 
-  /// "Save as": a copy of the model, which is shown from then on. Elsewhere it needs the files that belong to it.
-  Future<void> _saveAs() => _try(() async {
+  /// "Save as": the file alone or a bundle
+  Future<void> _saveAs() async {
+    final d = state.currentFile;
+    if (d == null) return;
+    final model = state.untitled || kindOfFile(d.name) == FileKind.model;
+    final texts = [
+      s('saveAs.bundle'),
+      model ? s('saveAs.model') : s('saveAs.file', {'name': d.name}),
+    ];
+    // the first is the usual one: a bundle where the browser cannot write into folders
+    if (state.disk?.writes ?? true) texts.insert(0, texts.removeLast());
+    final kind = await choose(context, s('file.saveAs'), texts);
+    if (kind == null) return;
+    await (kind == s('saveAs.bundle') ? _saveAsBundle() : _saveAsFile());
+  }
+
+  /// All files of the model in one file, which is open from then on. Files from outside of its folder come with it.
+  Future<void> _saveAsBundle() => _try(() async {
+    final web = state.store != null, fresh = state.untitled;
+    final model = fresh ? state.only! : state.model;
+    if (model == null) return;
+    final proposal =
+        state.bundle ?? '${p.withoutExtension(model)}$bundleEnding';
+    final String name;
+    String? path;
+    Object? handle;
+    if (!web) {
+      final to = await _place(proposal);
+      if (to == null) return;
+      name = to.name;
+      path = p.join(to.dir!, name);
+      if (path == state.bundlePath) return _save(state.unsaved);
+    } else if (state.disk!.writes) {
+      final to = await state.disk!.pickNew(proposal);
+      if (to == null) return;
+      name = to.name;
+      handle = to.handle;
+    } else {
+      if (!mounted) return;
+      final v = await askValues(
+        context,
+        s,
+        s('saveAs.bundle'),
+        [s('file.nameNew')],
+        initial: [proposal],
+      );
+      if (v == null || !_goodName(v.single)) return;
+      name = _withExtension(v.single, bundleEnding);
+    }
+
+    final Map<String, Uint8List> contents;
+    if (fresh) {
+      final as = '${p.basenameWithoutExtension(name)}.cmpl';
+      final all = await state.companions(model, as);
+      contents = {
+        as: await state.modelBeside(model, all),
+        for (final f in all) f.to: await state.contentOf(f.name),
+      };
+    } else {
+      contents = await state.contents(model);
+      final outside = await state.bringIn(model);
+      for (final e in outside.files.entries) {
+        contents.putIfAbsent(e.key, () => e.value);
+      }
+      for (final e in outside.texts.entries) {
+        if (contents[e.key] case final old?) {
+          contents[e.key] = Uint8List.fromList(
+            FileText.decode(old).encode(e.value),
+          );
+        }
+      }
+    }
+    // changes of files that are not in the bundle
+    if (!fresh && !await leave(except: contents.keys.toSet())) return;
+    final bytes = zip(contents);
+    if (path != null) {
+      await state.files.write(p.dirname(path), name, bytes);
+      await state.openBundle(path);
+      if (mounted) showNote(context, s('file.saved', {'name': path}));
+      return;
+    }
+    if (handle != null) {
+      await state.disk!.writeTo(handle, bytes);
+    } else {
+      download(name, bytes);
+    }
+    final dir = await state.store!.create(
+      p.basenameWithoutExtension(name),
+      contents,
+    );
+    await state.disk!.linkBundle(dir, name, handle);
+    final only = AppState.modelOf(contents.keys);
+    await state.openProject(dir, file: only, single: only != null);
+    if (mounted) {
+      showNote(
+        context,
+        s(handle == null ? 'web.downloaded' : 'web.written', {'files': name}),
+      );
+    }
+  });
+
+  Future<bool> _replaceBundle(String name) async =>
+      mounted &&
+      await ask(context, name, s('bundle.changed'), [
+            (s('cancel'), false),
+            (s('web.replaceYes'), true),
+          ]) ==
+          true;
+
+  //*********** export ************
+
+  /// a copy of the current file
+  Future<void> _exportFile() => _try(() async {
+    final d = state.currentFile;
+    if (d == null) return;
+    final name = p.basename(d.name), bytes = await state.contentOf(d.name);
+    if (state.store != null) {
+      download(name, bytes);
+      if (mounted) showNote(context, s('export.downloaded', {'files': name}));
+      return;
+    }
+    final to = await _place(name);
+    if (to == null) return;
+    await state.files.write(to.dir!, to.name, bytes);
+    if (p.equals(to.dir!, state.directory!)) await state.refresh();
+    if (mounted) {
+      showNote(context, s('export.done', {'name': p.join(to.dir!, to.name)}));
+    }
+  });
+
+  /// copies of all files of the model or the bundle in a folder, as a ZIP file if the browser cannot write into one
+  Future<void> _exportAll() => _try(() async {
+    final disk = state.disk;
+    final Object? folder;
+    if (disk == null) {
+      folder = await getDirectoryPath(confirmButtonText: s('export.here'));
+      if (folder == null) return;
+    } else if (disk.writes) {
+      folder = (await disk.pickFolder(write: true))?.folder;
+      if (folder == null) return;
+    } else {
+      folder = null;
+    }
+    final contents = await state.contents(state.model);
+    if (contents.isEmpty) return;
+    if (folder == null) {
+      final base = p.withoutExtension(state.bundle ?? state.model!);
+      download('$base.zip', zip(contents));
+      if (mounted) {
+        showNote(context, s('export.downloaded', {'files': '$base.zip'}));
+      }
+      return;
+    }
+    Future<bool> differs(String name, Uint8List bytes) async {
+      if (disk == null) return _differs(folder! as String, name, bytes);
+      final h = await disk.fileIn(folder!, name);
+      return h != null && !listEquals(await disk.read(h), bytes);
+    }
+
+    final old = [
+      for (final e in contents.entries)
+        if (await differs(e.key, e.value)) e.key,
+    ];
+    if (old.isNotEmpty) {
+      if (!mounted) return;
+      final replace = await ask<bool?>(
+        context,
+        s('file.export'),
+        '${s('saveAs.exist')}\n\n${old.join('\n')}',
+        [
+          (s('cancel'), null),
+          (s('web.replaceYes'), true),
+          (s('saveAs.keep'), false),
+        ],
+      );
+      if (replace == null) return;
+      if (!replace) contents.removeWhere((n, _) => old.contains(n));
+    }
+    for (final e in contents.entries) {
+      if (disk == null) {
+        await state.files.write(folder as String, e.key, e.value);
+      } else {
+        await disk.writeTo(
+          (await disk.fileIn(folder, e.key, create: true))!,
+          e.value,
+        );
+      }
+    }
+    if (mounted) {
+      showNote(context, s('export.done', {'name': contents.keys.join(', ')}));
+    }
+  });
+
+  /// takes the current file of a bundle from the disk, after a change by another program such as Excel
+  Future<void> _replaceFile() => _try(() async {
+    final d = state.currentFile;
+    if (d == null) return;
+    final bytes = await _read(d.name, p.extension(d.name).toLowerCase());
+    if (bytes == null) return;
+    if (!mounted) return;
+    final ok =
+        !d.dirty ||
+        await ask(context, d.name, s('bundle.replaceText'), [
+              (s('cancel'), false),
+              (s('web.replaceYes'), true),
+            ]) ==
+            true;
+    if (ok) await state.putIn({d.name: bytes});
+  });
+
+  /// "Save as" for a file: a copy of the model, which is shown from then on. Elsewhere it needs the files that belong
+  /// to it.
+  Future<void> _saveAsFile() => _try(() async {
     final current = state.currentFile;
     if (!state.untitled &&
         current != null &&
@@ -926,7 +1263,7 @@ class MainScreenState extends State<MainScreen> {
   Future<Uint8List?> _read(String name, String ext) async {
     if (state.store == null) {
       final f = await openFile(
-        initialDirectory: state.untitled ? state.placeForNew : state.directory,
+        initialDirectory: _folder,
         acceptedTypeGroups: [
           if (ext.length > 1)
             XTypeGroup(label: name, extensions: [ext.substring(1)]),
@@ -1055,7 +1392,10 @@ class MainScreenState extends State<MainScreen> {
     Set<String> more = const {},
     bool together = false,
   ]) => _try(() async {
-    if (state.untitled) return _saveAs();
+    if (state.untitled) {
+      // in the usual form, without a question
+      return state.disk?.writes == false ? _saveAsBundle() : _saveAsFile();
+    }
     final open = await state.openInExcel(
       list.where((d) => d.dirty || d is! WorkbookFile).toList(),
     );
@@ -1075,6 +1415,13 @@ class MainScreenState extends State<MainScreen> {
     }
     for (final d in list) {
       await state.save(d);
+    }
+    if (state.bundlePath case final path?) {
+      if (!await state.writeBundle()) {
+        if (!await _replaceBundle(state.bundle!)) return;
+        await state.writeBundle(force: true);
+      }
+      if (mounted) showNote(context, s('file.saved', {'name': path}));
     }
   });
 
@@ -1187,6 +1534,23 @@ class MainScreenState extends State<MainScreen> {
               _canSaveAll ? _saveAll : null,
               _key(LogicalKeyboardKey.keyS, alt: true),
             ),
+            Command.menu(s('file.export'), [
+              [
+                Command(
+                  s('export.file'),
+                  state.currentFile == null ? null : _exportFile,
+                ),
+                Command(
+                  s('export.all'),
+                  state.model == null ? null : _exportAll,
+                ),
+              ],
+            ]),
+            if (state.bundle != null)
+              Command(
+                s('bundle.replace'),
+                state.currentFile == null ? null : _replaceFile,
+              ),
             Command(
               s('file.print'),
               d == null ? null : () => _try(() => printText(d.name, d.text)),
@@ -1588,6 +1952,7 @@ class MainScreenState extends State<MainScreen> {
       const separator = SizedBox(height: 26, child: VerticalDivider(width: 14));
       final unsaved =
           state.untitled ||
+          state.bundle != null && state.pending.isNotEmpty ||
           state.isDirty(state.currentFile?.name ?? '') ||
           state.isDirty(_book?.name ?? '');
       return Container(
@@ -1624,7 +1989,9 @@ class MainScreenState extends State<MainScreen> {
                 ),
               ),
               child: PopupMenuButton<VoidCallback>(
-                tooltip: state.untitled ? '' : state.directory!,
+                tooltip: state.untitled
+                    ? ''
+                    : state.bundlePath ?? state.directory!,
                 onSelected: (f) => f(),
                 itemBuilder: (_) => [
                   PopupMenuItem(
@@ -1666,7 +2033,9 @@ class MainScreenState extends State<MainScreen> {
                   spacing: 6,
                   children: [
                     Icon(
-                      Icons.folder_outlined,
+                      state.bundle == null
+                          ? Icons.folder_outlined
+                          : Icons.inventory_2_outlined,
                       size: 18,
                       color: Ui.textSecondary,
                     ),
