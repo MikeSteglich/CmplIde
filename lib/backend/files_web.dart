@@ -84,13 +84,6 @@ class BrowserFiles implements ProjectFiles, ProjectStore {
     for (final k in await _db.keys(dir))
       p.relative(k, from: dir): await readBytes('/', k),
   };
-
-  @override
-  Future<void> delete(String dir, [String? name]) async {
-    for (final k in name == null ? await _db.keys(dir) : [_key(dir, name)]) {
-      await _db.delete(k);
-    }
-  }
 }
 
 extension type _Stored._(JSObject _) implements JSObject {

@@ -203,7 +203,7 @@ class _Disk implements Disk {
 
   @override
   Future<void> moveTo(String dir, Object folder) async {
-    await forget(dir);
+    await _forget(dir);
     await link(dir, const {}, folder);
   }
 
@@ -378,9 +378,7 @@ class _Disk implements Disk {
     }
   }
 
-  @override
-  Future<void> forget(String dir, [String? name]) async {
-    if (name != null) return _db.delete(_key(dir, name));
+  Future<void> _forget(String dir) async {
     for (final k in await _db.keys(dir)) {
       await _db.delete(k);
     }

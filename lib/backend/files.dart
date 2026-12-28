@@ -79,9 +79,6 @@ abstract class ProjectStore {
 
   /// all files with their path in the project
   Future<Map<String, Uint8List>> all(String dir);
-
-  /// deletes the file [name], without it the whole project
-  Future<void> delete(String dir, [String? name]);
 }
 
 ProjectFiles createFiles() => impl.createFiles();

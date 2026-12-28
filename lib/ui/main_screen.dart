@@ -495,21 +495,6 @@ class MainScreenState extends State<MainScreen> {
     );
   });
 
-  Future<void> _delete({required bool project}) async {
-    final ok = await ask(
-      context,
-      project ? state.projectName : state.currentFile!.name,
-      s(project ? 'web.deleteProjectText' : 'web.deleteFileText'),
-      [(s('cancel'), false), (s('web.delete'), true)],
-    );
-    if (ok != true) return;
-    await _try(
-      project
-          ? state.deleteProject
-          : () => state.deleteFile(state.currentFile!.name),
-    );
-  }
-
   List<Command> get _storeCommands => [
     if (state.disk?.writes ?? false)
       Command(
@@ -521,17 +506,6 @@ class MainScreenState extends State<MainScreen> {
     Command(
       s('web.downloadAll'),
       state.directory == null ? null : _downloadAll,
-    ),
-  ];
-
-  List<Command> get _deleteCommands => [
-    Command(
-      s('web.deleteFile'),
-      state.currentFile == null ? null : () => _delete(project: false),
-    ),
-    Command(
-      s('web.deleteProject'),
-      state.directory == null ? null : () => _delete(project: true),
     ),
   ];
 
@@ -790,7 +764,7 @@ class MainScreenState extends State<MainScreen> {
               _key(LogicalKeyboardKey.keyP),
             ),
           ],
-          if (web) ...[_storeCommands, _deleteCommands],
+          if (web) _storeCommands,
           if (system != null)
             [Command(s('window.new'), () => _try(system.newWindow))],
           if (!_systemMenu) [_settings],
@@ -1127,7 +1101,7 @@ class MainScreenState extends State<MainScreen> {
         if (system != null)
           Command(s('window.new'), () => _try(system.newWindow)),
       ],
-      if (web) ...[_storeCommands, _deleteCommands],
+      if (web) _storeCommands,
       [
         Command(
           s('check'),

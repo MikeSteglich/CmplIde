@@ -297,31 +297,6 @@ class AppState extends ChangeNotifier {
       d.name: Uint8List.fromList(d.bytesFor(d.text)),
   };
 
-  Future<void> deleteFile(String name) async {
-    final dir = directory!;
-    final names = await files.list(dir);
-    if (names.length < 2) return deleteProject();
-    await store!.delete(dir, name);
-    await disk?.forget(dir, name);
-    await openProject(dir, keepList: true);
-  }
-
-  Future<void> deleteProject() async {
-    final dir = directory!;
-    await cancel();
-    await store!.delete(dir);
-    await disk?.forget(dir);
-    await _loadProjects();
-    _close();
-    directory = null;
-    await prefs.setStringList('recent', recent.where((d) => d != dir).toList());
-    await prefs.setStringList('recentFiles', [
-      for (final f in recentFiles)
-        if (f.directory != dir) jsonEncode([f.directory, f.name]),
-    ]);
-    notifyListeners();
-  }
-
   /// files opened last, the current one first
   List<RecentFile> get recentFiles => [
     for (final e in prefs.getStringList('recentFiles') ?? const <String>[])
@@ -431,17 +406,12 @@ class AppState extends ChangeNotifier {
     _clearResults();
   }
 
-  /// Opens the folder. [keepList]: the list on the left stays as it is.
-  Future<void> openProject(
-    String dir, {
-    String? file,
-    bool keepList = false,
-  }) async {
+  Future<void> openProject(String dir, {String? file}) async {
     await cancel();
     await disk?.pull(dir);
     final names = await files.list(dir); // fails before anything is closed
     _close();
-    if (!keepList) expanded.clear();
+    expanded.clear();
     directory = dir;
     pending = const {};
     diskFolder = null;

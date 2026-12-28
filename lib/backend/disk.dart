@@ -74,7 +74,6 @@ abstract class Disk {
   Future<void> pull(String dir, {Iterable<String>? names});
 
   Future<bool> exists(String dir, String name);
-  Future<void> forget(String dir, [String? name]);
 }
 
 Disk createDisk(ProjectFiles files) => impl.createDisk(files);
