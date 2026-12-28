@@ -1,4 +1,4 @@
-/// Solvers of the user in ~/.cmpl/solvers, in a home folder of the test.
+/// Solvers of the user in ~/.cmpl3/solvers, in a home folder of the test.
 library;
 
 import 'dart:io';
@@ -61,7 +61,7 @@ void main() {
       'CBC': cbc,
       'GLPK': p.normalize(glpk),
     });
-    final file = File(p.join(dir.path, 'u/.cmpl/solvers'));
+    final file = File(p.join(dir.path, 'u/.cmpl3/solvers'));
     if (!Platform.isWindows) {
       expect(file.parent.statSync().modeString(), 'rwx------');
     }
@@ -71,7 +71,7 @@ void main() {
   });
 
   test('a file in place of the folder stays', () async {
-    final old = File(p.join(dir.path, '.cmpl'))..writeAsStringSync('old');
+    final old = File(p.join(dir.path, '.cmpl3'))..writeAsStringSync('old');
     final s = SolverPaths(dir.path, home: dir.path);
     expect(await s.own(), isEmpty);
     await expectLater(

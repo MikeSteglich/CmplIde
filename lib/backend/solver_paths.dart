@@ -1,4 +1,4 @@
-/// Solvers of the user: ~/.cmpl/solvers has a line with name and path for each, which goes before cmpl.opt of CMPL.
+/// Solvers of the user: ~/.cmpl3/solvers has a line with name and path for each, which goes before cmpl.opt of CMPL.
 library;
 
 import 'dart:convert';
@@ -61,7 +61,8 @@ class SolverPaths {
           home ??
           Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'];
 
-  File? get _file => home == null ? null : File(p.join(home!, '.cmpl/solvers'));
+  File? get _file =>
+      home == null ? null : File(p.join(home!, '.cmpl3/solvers'));
 
   Future<String> _text(File? f) async {
     try {
@@ -118,7 +119,7 @@ class SolverPaths {
     if (f == null) throw const FileSystemException('no home folder');
     final old = await _text(f), text = withSolver(old, name, path);
     if (text == old) return;
-    // older programs keep a file with this name
+    // a file with this name is not touched
     if (await FileSystemEntity.isFile(f.parent.path)) {
       throw BackendException('solvers.fileInTheWay', {'path': f.parent.path});
     }
