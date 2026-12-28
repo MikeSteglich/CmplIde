@@ -20,7 +20,8 @@ void main() {
   tearDown(() => dir.deleteSync(recursive: true));
 
   String program(String name, [String text = '#!/bin/sh\n']) {
-    final f = File(p.join(dir.path, name))..createSync(recursive: true);
+    final f = File(p.normalize(p.join(dir.path, name)))
+      ..createSync(recursive: true);
     f.writeAsStringSync(text);
     if (!Platform.isWindows) Process.runSync('chmod', ['+x', f.path]);
     return f.path;

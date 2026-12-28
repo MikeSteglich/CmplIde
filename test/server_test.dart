@@ -96,6 +96,16 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 300));
       });
       await t.pumpAndSettle();
+      // Windows takes seconds to say that nobody answers
+      final button = find.widgetWithText(OutlinedButton, 'Test connection');
+      for (var i = 0; i < 100; i++) {
+        if (t.widget<OutlinedButton>(button).enabled) return;
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 200)),
+        );
+        await t.pumpAndSettle();
+      }
+      fail('no answer');
     }
 
     final bad = find.textContaining('has to start with');
