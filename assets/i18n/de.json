@@ -314,5 +314,7 @@
  "web.openFiles": "CMPL-Mappe oder einzelne Dateien …",
  "web.openFolder": "Ordner mit einem Modell …",
  "web.placeBundle": "„Speichern“ schreibt in diese CMPL-Mappe.",
- "web.placeBundleDownload": "Dieser Browser darf Ihre Dateien nicht ändern. „Speichern“ lädt die ganze CMPL-Mappe neu herunter und behält sie auch im Browser."
+ "web.placeBundleDownload": "Dieser Browser darf Ihre Dateien nicht ändern. „Speichern“ lädt die ganze CMPL-Mappe neu herunter und behält sie auch im Browser.",
+ "type.bundle": "CMPL-Mappe",
+ "type.model": "CMPL-Modell"
 }

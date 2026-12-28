@@ -314,5 +314,7 @@
  "web.openFiles": "CMPL bundle or single files …",
  "web.openFolder": "Folder with a model …",
  "web.placeBundle": "“Save” writes into this CMPL bundle.",
- "web.placeBundleDownload": "This browser may not change your files. “Save” downloads the whole CMPL bundle again and keeps it in the browser, too."
+ "web.placeBundleDownload": "This browser may not change your files. “Save” downloads the whole CMPL bundle again and keeps it in the browser, too.",
+ "type.bundle": "CMPL bundle",
+ "type.model": "CMPL model"
 }

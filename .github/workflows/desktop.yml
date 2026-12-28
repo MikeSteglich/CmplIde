@@ -84,7 +84,8 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev g++ make patchelf xvfb imagemagick
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev g++ make patchelf xvfb imagemagick \
+            xdg-utils shared-mime-info desktop-file-utils zip
 
       # CMPL is compiled with MinGW-w64 (UCRT), the app with Visual Studio
       - name: Windows - MSYS2 with MinGW
@@ -171,6 +172,18 @@ jobs:
             import -window root "$GITHUB_WORKSPACE/start-linux.png"
             kill -0 $pid && kill $pid'
 
+      # the app has registered itself for bundles at the start before
+      - name: Linux - double click on a bundle
+        if: runner.os == 'Linux'
+        run: |
+          zip -qj plan.cmplz CmplIde/assets/example/transport.cmpl CmplIde/assets/example/transport.cdat
+          xdg-mime query filetype plan.cmplz | tee /dev/stderr | grep -qx application/x-cmpl-bundle
+          xdg-mime query default application/x-cmpl-bundle | tee /dev/stderr | grep -qx org.coliop.cmpl_ide.desktop
+          xvfb-run -s "-screen 0 1400x900x24" bash -c '
+            gio open plan.cmplz; sleep 15
+            import -window root "$GITHUB_WORKSPACE/start-linux-bundle.png"
+            pgrep -af "plan.cmplz" && pkill -f "plan.cmplz"'
+
       - name: Windows - start the app
         if: ${{ !cancelled() && runner.os == 'Windows' }}
         shell: pwsh
@@ -185,6 +198,25 @@ jobs:
           [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size)
           $b.Save("$env:GITHUB_WORKSPACE/start-windows.png")
           Stop-Process $p
+
+      # the app has registered itself for bundles at the start before
+      - name: Windows - double click on a bundle
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Compress-Archive CmplIde/assets/example/transport.cmpl, CmplIde/assets/example/transport.cdat plan.zip
+          Move-Item plan.zip plan.cmplz
+          Start-Process (Resolve-Path plan.cmplz).Path
+          Start-Sleep 15
+          $p = Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'Cmpl Studio.exe' }
+          $p.CommandLine
+          if (-not ($p.CommandLine -match 'plan.cmplz')) { throw 'The bundle was not opened' }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $b = New-Object System.Drawing.Bitmap $s.Width, $s.Height
+          [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size)
+          $b.Save("$env:GITHUB_WORKSPACE/start-windows-bundle.png")
+          Stop-Process -Id $p.ProcessId
 
       # the end of the output beside the run, readable without opening the log
       - name: Show the error

@@ -1,8 +1,11 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import 'backend_local_io.dart' show findCmplHome;
+import 'file_types.dart';
 import 'system.dart';
 
 SystemActions createSystemActions() => LocalSystem(findCmplHome());
@@ -47,7 +50,36 @@ class LocalSystem implements SystemActions {
   }
 
   @override
-  Future<void> newWindow() => Process.start(Platform.resolvedExecutable, const [
-    '--new',
-  ], mode: ProcessStartMode.detached);
+  Future<void> newWindow([String? path]) => Process.start(
+    Platform.resolvedExecutable,
+    [path ?? '--new'],
+    mode: ProcessStartMode.detached,
+  );
+
+  @override
+  Future<List<String>> openedFiles(void Function(String path) later) async {
+    if (!Platform.isMacOS) return const [];
+    const channel = MethodChannel('cmplStudio/files');
+    channel.setMethodCallHandler((call) async {
+      if (call.method == 'open') later(call.arguments as String);
+    });
+    return await channel.invokeListMethod<String>('ready') ?? const [];
+  }
+
+  @override
+  Future<void> registerFiles({
+    required String bundle,
+    required String model,
+  }) async {
+    if (!kReleaseMode) return;
+    try {
+      await registerFileTypes(
+        program: Platform.resolvedExecutable,
+        bundle: bundle,
+        model: model,
+      );
+    } catch (_) {
+      // not allowed on this computer: files are opened in the app
+    }
+  }
 }

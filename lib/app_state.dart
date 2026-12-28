@@ -312,6 +312,13 @@ class AppState extends ChangeNotifier {
   _bundles = {};
   String? get bundlePath => _bundles[directory]?.path;
 
+  /// whether the bundle or the model [path] is open
+  bool shows(String path) =>
+      directory != null &&
+      (bundlePath == null
+          ? models.any((m) => p.equals(p.join(directory!, m.name), path))
+          : p.equals(bundlePath!, path));
+
   Future<Map<String, DateTime?>> _times(String dir) async => {
     for (final n in {...await files.list(dir), ...documents.keys})
       if (kindOfFile(n) != FileKind.other) n: await files.modified(dir, n),

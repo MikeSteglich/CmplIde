@@ -1,6 +1,8 @@
 /// Cmpl Studio - models of CMPL and their data: editing, computing, results.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -66,9 +68,40 @@ class _CmplStudioState extends State<CmplStudio> with WindowListener {
     if (!kIsWeb) windowManager.addListener(this);
     widget.state.addListener(_setTitle);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (widget.open != null) _screen.currentState?.openPath(widget.open!);
+      _opening = _openFirst();
     });
   }
+
+  /// the file or folder that is just being opened
+  Future<void> _opening = Future.value();
+
+  Future<void> _openFirst() async {
+    var path = widget.open;
+    if (widget.system case final system?) {
+      final files = await system.openedFiles(_openLater);
+      if (files.isNotEmpty) path = files.first;
+      for (final f in files.skip(1)) {
+        await system.newWindow(f);
+      }
+      final s = widget.state.strings;
+      unawaited(
+        system.registerFiles(bundle: s('type.bundle'), model: s('type.model')),
+      );
+    }
+    if (path != null) await _screen.currentState?.openPath(path);
+  }
+
+  /// A file opened in the Finder while the app is running. It does not take the place of what is in the window.
+  Future<void> _openLater(String path) => _opening = _opening.then((_) async {
+    await windowManager.show();
+    await windowManager.focus();
+    if (widget.state.shows(path)) return;
+    if (widget.state.directory == null) {
+      await _screen.currentState?.openPath(path);
+    } else {
+      await widget.system!.newWindow(path);
+    }
+  });
 
   @override
   void dispose() {
