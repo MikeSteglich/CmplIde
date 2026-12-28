@@ -122,6 +122,14 @@ class AppState extends ChangeNotifier {
   void zoomReset() => _setZoom(1);
 
   double size(String key, double standard) => prefs.getDouble(key) ?? standard;
+
+  /// whether the list of files is shown
+  bool get sidebar => prefs.getBool('showSidebar') ?? true;
+  void toggleSidebar() {
+    prefs.setBool('showSidebar', !sidebar);
+    notifyListeners();
+  }
+
   void setSize(String key, double v) {
     prefs.setDouble(key, v);
     notifyListeners();

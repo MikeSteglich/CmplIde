@@ -81,6 +81,8 @@
  "replace.all": "Alle ersetzen",
  "view.larger": "Vergrößern",
  "view.smaller": "Verkleinern",
+ "view.hideSidebar": "Seitenleiste ausblenden",
+ "view.showSidebar": "Seitenleiste einblenden",
  "view.normal": "Originalgröße",
  "view.table": "Tabelle",
  "view.text": "Text",

@@ -492,6 +492,16 @@ void main() {
     expect(state.currentFile!.name, 'transport.cdat', reason: 'stays open');
     await shot(t, 'sidebar-collapsed');
 
+    // the whole list hidden and shown again
+    await t.tap(find.byTooltip('Seitenleiste ausblenden'));
+    await t.pumpAndSettle();
+    expect(find.byType(Sidebar), findsNothing);
+    expect(state.prefs.getBool('showSidebar'), isFalse);
+    await shot(t, 'sidebar-hidden');
+    await t.tap(find.byTooltip('Seitenleiste einblenden'));
+    await t.pumpAndSettle();
+    expect(find.byType(Sidebar), findsOneWidget);
+
     // shown until the project is opened again
     await t.tap(find.byTooltip('Zugehörige Dateien anzeigen').first);
     await t.pump();

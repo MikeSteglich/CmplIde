@@ -1253,6 +1253,13 @@ class MainScreenState extends State<MainScreen> {
             ),
           ],
           [
+            Command(
+              s(state.sidebar ? 'view.hideSidebar' : 'view.showSidebar'),
+              state.directory == null ? null : state.toggleSidebar,
+              _key(LogicalKeyboardKey.keyB),
+            ),
+          ],
+          [
             for (final m in ThemeMode.values)
               Command(
                 s('look.${m.name}'),
@@ -1500,14 +1507,16 @@ class MainScreenState extends State<MainScreen> {
                             .clamp(90.0, max<double>(90, size.maxHeight - 200));
                         return Row(
                           children: [
-                            SizedBox(
-                              width: side,
-                              child: Sidebar(state: state, onOpen: _open),
-                            ),
-                            _Splitter(
-                              Axis.vertical,
-                              (d) => state.setSize('sidebar', side + d),
-                            ),
+                            if (state.sidebar) ...[
+                              SizedBox(
+                                width: side,
+                                child: Sidebar(state: state, onOpen: _open),
+                              ),
+                              _Splitter(
+                                Axis.vertical,
+                                (d) => state.setSize('sidebar', side + d),
+                              ),
+                            ],
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1588,10 +1597,28 @@ class MainScreenState extends State<MainScreen> {
         child: Row(
           children: [
             const Logo(30),
-            const SizedBox(width: 10),
+            const SizedBox(width: 5),
+            IconButton(
+              tooltip: s(
+                state.sidebar ? 'view.hideSidebar' : 'view.showSidebar',
+              ),
+              // the icon of the font has the bar at the right
+              icon: Transform.flip(
+                flipX: true,
+                child: Icon(
+                  Icons.view_sidebar_outlined,
+                  size: 20,
+                  color: state.sidebar ? Ui.accent : Ui.textSecondary,
+                ),
+              ),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 30, height: 34),
+              onPressed: state.toggleSidebar,
+            ),
+            const SizedBox(width: 3),
             ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: ((size.maxWidth - (compact ? 580 : 800)) * 0.6).clamp(
+                maxWidth: ((size.maxWidth - (compact ? 620 : 840)) * 0.6).clamp(
                   50,
                   260,
                 ),

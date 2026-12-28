@@ -81,6 +81,8 @@
  "replace.all": "Replace all",
  "view.larger": "Zoom in",
  "view.smaller": "Zoom out",
+ "view.hideSidebar": "Hide sidebar",
+ "view.showSidebar": "Show sidebar",
  "view.normal": "Actual size",
  "view.table": "Table",
  "view.text": "Text",
