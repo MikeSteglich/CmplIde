@@ -79,6 +79,8 @@ class LocalBackend extends Backend {
           // cmpl and the solver put their files there
           for (final name in Platform.isWindows ? ['TMP', 'TEMP'] : ['TMPDIR'])
             name: temp.path,
+          if (userHome != null)
+            'CMPL_SOLVERS': p.join(userHome!, '.cmpl3', 'solvers'),
         },
       );
       return _LocalRun(process, r, temp, aliases);
