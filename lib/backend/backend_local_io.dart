@@ -42,15 +42,14 @@ class LocalBackend implements Backend {
     Directory? temp;
     final aliases = <String, String>{}; // name in the model -> temporary file
     try {
-      if (r.unsaved.isNotEmpty) {
-        temp = await Directory.systemTemp.createTemp('cmplStudio');
-        for (final e in r.unsaved.entries) {
-          final f = File(
-            p.join(temp.path, '${aliases.length}${p.extension(e.key)}'),
-          );
-          await f.writeAsString(e.value);
-          aliases[e.key] = f.path;
-        }
+      // a folder for each run, deleted afterwards whatever has happened
+      temp = await Directory.systemTemp.createTemp('cmplStudio');
+      for (final e in r.unsaved.entries) {
+        final f = File(
+          p.join(temp.path, '${aliases.length}${p.extension(e.key)}'),
+        );
+        await f.writeAsString(e.value);
+        aliases[e.key] = f.path;
       }
       final process = await Process.start(
         _binary(home),
@@ -71,7 +70,12 @@ class LocalBackend implements Backend {
           ],
         ],
         workingDirectory: r.directory,
-        environment: {'CMPLHOME': '${p.normalize(home)}${p.separator}'},
+        environment: {
+          'CMPLHOME': '${p.normalize(home)}${p.separator}',
+          // cmpl and the solver put their files there
+          for (final name in Platform.isWindows ? ['TMP', 'TEMP'] : ['TMPDIR'])
+            name: temp.path,
+        },
       );
       return _LocalRun(process, r, temp, aliases);
     } on ProcessException catch (e) {
@@ -119,11 +123,12 @@ List<String> parseSolvers(String options, bool Function(String path) exists) =>
 class _LocalRun implements SolveRun {
   final Process _process;
   final SolveRequest _request;
-  final Directory? _temp;
+  final Directory _temp;
   final Map<String, String> _aliases;
   final _output = StreamController<String>();
   final _result = Completer<SolveResult>();
   bool _cancelled = false;
+  Completer<void>? _stopped; // when cancelled: all programs have ended
 
   _LocalRun(this._process, this._request, this._temp, this._aliases) {
     _run();
@@ -150,6 +155,8 @@ class _LocalRun implements SolveRun {
     final err = linesOf(_process.stderr).forEach((l) => show('$l\n'));
     try {
       final code = await _process.exitCode;
+      await _stopped?.future; // a solver may still write
+      await _deleteTemp();
       await Future.wait([
         out,
         err,
@@ -176,7 +183,18 @@ class _LocalRun implements SolveRun {
       _result.completeError(e, s);
     } finally {
       await _output.close();
-      await _temp?.delete(recursive: true).then<void>((_) {}, onError: (_) {});
+    }
+  }
+
+  Future<void> _deleteTemp() async {
+    // Windows deletes a file only when no program has it open any more
+    for (var i = 0; i < 20; i++) {
+      try {
+        if (await _temp.exists()) await _temp.delete(recursive: true);
+        return;
+      } on FileSystemException {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
     }
   }
 
@@ -190,21 +208,28 @@ class _LocalRun implements SolveRun {
   Future<void> cancel() async {
     if (_result.isCompleted || _cancelled) return;
     _cancelled = true;
+    final stopped = _stopped = Completer();
+    try {
+      await _stop();
+    } finally {
+      stopped.complete();
+    }
+    await _result.future.then<void>((_) {}, onError: (_) {});
+  }
+
+  Future<void> _stop() async {
     if (Platform.isWindows) {
       await Process.run('taskkill', ['/T', '/F', '/PID', '${_process.pid}']);
       await _process.exitCode;
       return;
     }
-    // cmpl passes the signal on to the solver, which runs in a process group of its own. The process tree is read
-    // before, to stop what is left of it afterwards.
+    // cmpl stops the solver, deletes its files and ends. The process tree is read before, to stop what is left of it
+    // afterwards.
     final tree = await _descendants(_process.pid);
     _process.kill(ProcessSignal.sigterm);
-    for (final p in tree) {
-      Process.killPid(p, ProcessSignal.sigterm);
-    }
     final ended = await _process.exitCode
         .then((_) => true)
-        .timeout(const Duration(seconds: 2), onTimeout: () => false);
+        .timeout(const Duration(seconds: 5), onTimeout: () => false);
     if (!ended) _process.kill(ProcessSignal.sigkill);
     for (var i = 0; i < 20; i++) {
       final left = await _alive(tree);

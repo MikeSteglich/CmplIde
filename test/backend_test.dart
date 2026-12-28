@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:cmpl_ide/backend/backend.dart';
 import 'package:cmpl_ide/backend/backend_local_io.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 
 const _model = '''
 %data d.cdat
@@ -223,6 +224,33 @@ void main() {
       expect(watch.elapsedMilliseconds, lessThan(4000));
       expect((await run.result).cancelled, isTrue);
       expect(await _processes(home, others), isEmpty);
+    });
+
+    test('no temporary files are left', () async {
+      Set<String> folders() => {
+        for (final d in Directory.systemTemp.listSync())
+          if (p.basename(d.path).startsWith('cmplStudio') ||
+              p.basename(d.path).startsWith('cmpl-run'))
+            d.path,
+      };
+      final before = folders();
+      File('${dir.path}/d.cdat').writeAsStringSync(_data);
+      await (await backend.solve(request(_model))).result;
+      expect(folders().difference(before), isEmpty);
+      await (await backend.solve(request('con: x[;'))).result;
+      expect(folders().difference(before), isEmpty);
+      final run = await backend.solve(request(_hard()));
+      final output = StringBuffer();
+      run.output.listen(output.write);
+      for (var i = 0; i < 100 && !output.toString().contains('B&B'); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      // cmpl uses the folder of this run
+      final own = folders().difference(before);
+      expect(own, hasLength(1));
+      expect(Directory(own.single).listSync(), isNotEmpty);
+      await run.cancel();
+      expect(folders().difference(before), isEmpty);
     });
 
     test('cancel at once', () async {
