@@ -17,8 +17,12 @@ abstract class SystemActions {
   /// that follow. Windows and Linux start the app with the file instead.
   Future<List<String>> openedFiles(void Function(String path) later);
 
-  /// a double click on bundles starts this program, if no other copy of the app does it
-  Future<void> registerFiles({required String bundle, required String model});
+  /// A double click on bundles and models starts this program, if no other copy of the app does it. Returns the endings
+  /// for which the user has chosen another program.
+  Future<List<String>> registerFiles({
+    required String bundle,
+    required String model,
+  });
 }
 
 SystemActions createSystemActions() => impl.createSystemActions();

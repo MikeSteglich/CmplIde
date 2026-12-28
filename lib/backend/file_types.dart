@@ -8,8 +8,8 @@ import 'dart:io';
 import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 
-/// Bundles are opened by the app from then on. For models it is only offered, another editor stays as it is. Nothing
-/// changes as long as the program registered before exists, so a second copy of the app does not take its place.
+/// Bundles and models are opened by the app from then on, unless the user has chosen another program. Nothing changes
+/// as long as the program registered before exists, so a second copy of the app does not take its place.
 Future<bool> registerFileTypes({
   required String program,
   required String bundle,
@@ -105,8 +105,8 @@ bool _windows(String program, String bundle, String model, String root) {
     _setText('$root\\$id\\DefaultIcon', '"$program",0');
     _setText('$root\\$id\\shell\\open\\command', '"$program" "%1"');
     _setText('$root\\$ending\\OpenWithProgids', '', id);
+    _setText('$root\\$ending', id);
   }
-  _setText('$root\\.cmplz', types['.cmplz']!);
   // the Explorer reads the entries again: SHCNE_ASSOCCHANGED
   DynamicLibrary.open('shell32.dll').lookupFunction<
     Void Function(Int32, Uint32, Pointer<Void>, Pointer<Void>),
@@ -114,6 +114,18 @@ bool _windows(String program, String bundle, String model, String root) {
   >('SHChangeNotify')(0x08000000, 0, nullptr, nullptr);
   return true;
 }
+
+/// Endings for which the user has chosen another program in Windows. This choice comes first and belongs to the user, so
+/// it is only read. [place]: for tests
+List<String> openedByOthers({
+  String place = r'Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts',
+}) => [
+  if (Platform.isWindows)
+    for (final ending in ['.cmplz', '.cmpl'])
+      if (registryText('$place\\$ending\\UserChoice', 'ProgId') case final id?
+          when !id.startsWith('CmplStudio.') && !id.contains('Cmpl Studio.exe'))
+        ending,
+];
 
 //*********** Linux ************
 
@@ -183,7 +195,10 @@ $_programKey$program
   for (final (program, args) in [
     ('update-mime-database', [p.join(data, 'mime')]),
     ('update-desktop-database', [p.join(data, 'applications')]),
-    ('xdg-mime', ['default', _desktop, 'application/x-cmpl-bundle']),
+    (
+      'xdg-mime',
+      ['default', _desktop, 'application/x-cmpl-bundle', 'text/x-cmpl'],
+    ),
   ]) {
     try {
       await Process.run(program, args);

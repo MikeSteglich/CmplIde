@@ -316,5 +316,7 @@
  "web.placeBundle": "“Save” writes into this CMPL bundle.",
  "web.placeBundleDownload": "This browser may not change your files. “Save” downloads the whole CMPL bundle again and keeps it in the browser, too.",
  "type.bundle": "CMPL bundle",
- "type.model": "CMPL model"
+ "type.model": "CMPL model",
+ "type.others": "Double click on CMPL files",
+ "type.othersText": "Another program is set for {endings} in Windows. To open these files with Cmpl Studio, right-click one of them in the Explorer, choose “Open with” and “Choose another app”, then Cmpl Studio and “Always”."
 }

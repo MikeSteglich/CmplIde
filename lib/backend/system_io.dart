@@ -67,19 +67,20 @@ class LocalSystem implements SystemActions {
   }
 
   @override
-  Future<void> registerFiles({
+  Future<List<String>> registerFiles({
     required String bundle,
     required String model,
   }) async {
-    if (!kReleaseMode) return;
+    if (!kReleaseMode) return const [];
     try {
       await registerFileTypes(
         program: Platform.resolvedExecutable,
         bundle: bundle,
         model: model,
       );
+      return openedByOthers();
     } catch (_) {
-      // not allowed on this computer: files are opened in the app
+      return const []; // not allowed on this computer: files are opened in the app
     }
   }
 }

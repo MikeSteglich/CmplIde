@@ -49,12 +49,24 @@ void main() {
   test('Windows', () async {
     const key = r'Software\CmplStudioTest';
     addTearDown(() => Process.run('reg', ['delete', 'HKCU\\$key', '/f']));
+    // the choice of the user
+    expect(openedByOthers(place: key), isEmpty);
+    for (final (id, others) in [
+      (r'Applications\notepad.exe', ['.cmpl']),
+      ('CmplStudio.Model', <String>[]),
+    ]) {
+      await Process.run('reg', [
+        ...['add', 'HKCU\\$key\\.cmpl\\UserChoice', '/v', 'ProgId'],
+        ...['/d', id, '/f'],
+      ]);
+      expect(openedByOthers(place: key), others);
+    }
     await twoPrograms(
       key,
       () => registryText('$key\\CmplStudio.Bundle\\shell\\open\\command'),
     );
     expect(registryText('$key\\.cmplz'), 'CmplStudio.Bundle');
-    expect(registryText('$key\\.cmpl'), isNull); // only offered
+    expect(registryText('$key\\.cmpl'), 'CmplStudio.Model');
     expect(
       registryText('$key\\.cmpl\\OpenWithProgids', 'CmplStudio.Model'),
       '',

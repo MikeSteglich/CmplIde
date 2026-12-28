@@ -316,5 +316,7 @@
  "web.placeBundle": "„Speichern“ schreibt in diese CMPL-Mappe.",
  "web.placeBundleDownload": "Dieser Browser darf Ihre Dateien nicht ändern. „Speichern“ lädt die ganze CMPL-Mappe neu herunter und behält sie auch im Browser.",
  "type.bundle": "CMPL-Mappe",
- "type.model": "CMPL-Modell"
+ "type.model": "CMPL-Modell",
+ "type.others": "Doppelklick auf CMPL-Dateien",
+ "type.othersText": "In Windows ist für {endings} ein anderes Programm festgelegt. So öffnen sich diese Dateien mit Cmpl Studio: im Explorer mit der rechten Maustaste auf eine solche Datei klicken, „Öffnen mit“ und „Andere App auswählen“ wählen, dann Cmpl Studio und „Immer“."
 }

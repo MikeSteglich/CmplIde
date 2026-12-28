@@ -83,12 +83,17 @@ class _CmplStudioState extends State<CmplStudio> with WindowListener {
       for (final f in files.skip(1)) {
         await system.newWindow(f);
       }
-      final s = widget.state.strings;
-      unawaited(
-        system.registerFiles(bundle: s('type.bundle'), model: s('type.model')),
-      );
     }
     if (path != null) await _screen.currentState?.openPath(path);
+    if (widget.system case final system?) {
+      final s = widget.state.strings;
+      final others = await system.registerFiles(
+        bundle: s('type.bundle'),
+        model: s('type.model'),
+      );
+      // not part of opening, which goes on behind the note
+      unawaited(_screen.currentState?.tellOthers(others));
+    }
   }
 
   /// A file opened in the Finder while the app is running. It does not take the place of what is in the window.

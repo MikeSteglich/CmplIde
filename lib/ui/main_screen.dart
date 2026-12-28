@@ -176,6 +176,21 @@ class MainScreenState extends State<MainScreen> {
     return true;
   }
 
+  /// Says once that another program opens files with these [endings], and how the user can change it.
+  Future<void> tellOthers(List<String> endings) async {
+    final told = state.prefs.getStringList('toldOthers') ?? const [];
+    final now = endings.where((e) => !told.contains(e)).toList();
+    if (now.isEmpty || !mounted) return;
+    await state.prefs.setStringList('toldOthers', [...told, ...now]);
+    if (!mounted) return;
+    await ask<void>(
+      context,
+      s('type.others'),
+      s('type.othersText', {'endings': now.join(', ')}),
+      [(s('ok'), null)],
+    );
+  }
+
   /// opens a folder with all its models, a model alone, or a bundle
   Future<void> openPath(String path) => _try(() async {
     if (state.store == null && isBundle(path)) {

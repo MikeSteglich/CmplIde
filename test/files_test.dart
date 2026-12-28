@@ -413,6 +413,17 @@ void main() {
     await t.pump(const Duration(seconds: 5));
   }, variant: windows);
 
+  testWidgets('another program opens the files: said only once', (t) async {
+    await start(t);
+    for (final shown in [findsOneWidget, findsNothing]) {
+      screen.currentState!.tellOthers(['.cmpl']);
+      await settle(t);
+      expect(find.textContaining('für .cmpl ein anderes'), shown);
+      if (shown == findsOneWidget) await t.tap(find.text('OK'));
+      await settle(t);
+    }
+  }, variant: windows);
+
   testWidgets('a file that is no bundle', (t) async {
     await start(t, path: p.join(dir.path, 'b.cmpl'));
     write(other, 'bad.cmplz', 'text');
