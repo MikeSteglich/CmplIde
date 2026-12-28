@@ -211,6 +211,8 @@ void main() {
       await shot(t, '16-statistics');
 
       // the data as table: a value with a decimal comma
+      state.toggleExpanded('transport.cmpl');
+      await t.pump();
       await t.tap(
         find.descendant(
           of: find.byType(Sidebar),
@@ -461,26 +463,61 @@ void main() {
   });
 
   testWidgets('files of a model hidden in the list', (t) async {
+    for (final n in ['transport.xdat', 'other.cdat', 'transport.txt']) {
+      File('${dir.path}/$n').writeAsStringSync('');
+    }
     await start(t);
     Finder side(String name) =>
         find.descendant(of: find.byType(Sidebar), matching: find.text(name));
+    // a project just opened shows only its models
+    expect(side('transport.cmpl'), findsOneWidget);
+    expect(side('transport.cdat'), findsNothing);
+    expect(side('transport.xdat'), findsNothing);
+    expect(find.byIcon(Icons.add), findsNothing);
+    await shot(t, 'sidebar-start');
+    await t.tap(find.byTooltip('Zugehörige Dateien anzeigen').first);
+    await t.pump();
+    // named in the model, with its name, neither of them
+    expect(side('transport.cdat'), findsOneWidget);
+    expect(side('transport.xdat'), findsOneWidget);
+    expect(side('other.cdat'), findsNothing);
+    expect(side('transport.txt'), findsNothing);
     await shot(t, 'sidebar-open');
     await t.tap(side('transport.cdat'));
     await until(t, () => state.currentFile!.name == 'transport.cdat');
-    await t.tap(find.byTooltip('Zugehörige Dateien ausblenden'));
+    await t.tap(find.byTooltip('Zugehörige Dateien ausblenden').first);
     await t.pump();
     expect(side('transport.cdat'), findsNothing);
     expect(side('transport.cmpl'), findsOneWidget);
     expect(state.currentFile!.name, 'transport.cdat', reason: 'stays open');
     await shot(t, 'sidebar-collapsed');
 
-    // kept for the project, also after opening it again
+    // shown until the project is opened again
+    await t.tap(find.byTooltip('Zugehörige Dateien anzeigen').first);
+    await t.pump();
+    expect(side('transport.cdat'), findsOneWidget);
+    await t.runAsync(state.refresh);
+    await t.pump();
+    expect(side('transport.cdat'), findsOneWidget);
     await t.runAsync(() => state.openProject(dir.path));
     await t.pump();
     expect(side('transport.cdat'), findsNothing);
-    await t.tap(find.byTooltip('Zugehörige Dateien anzeigen'));
+
+    // a new file is in the list as soon as a model names it
+    await t.tap(find.widgetWithText(TextButton, 'Neu'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).last, 'more.cdat');
     await t.pump();
-    expect(side('transport.cdat'), findsOneWidget);
+    await t.tap(find.text('OK'));
+    await until(t, () => state.currentFile?.name == 'more.cdat');
+    expect(find.textContaining('more.cdat erscheint'), findsOneWidget);
+    expect(side('more.cdat'), findsNothing);
+    await t.runAsync(() => state.open('transport.cmpl'));
+    state.current!.editor.text += '\n%data more.cdat';
+    state.expanded.add('transport.cmpl');
+    await until(t, () => state.isListed('more.cdat'));
+    expect(side('more.cdat'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
     await finish(t);
   });
 
@@ -536,6 +573,8 @@ void main() {
 
       await t.tap(side('transport-excel.cmpl'));
       await until(t, () => state.model == 'transport-excel.cmpl');
+      state.toggleExpanded('transport-excel.cmpl');
+      await t.pump();
       await t.tap(side('transport.xdat'));
       await until(t, () => state.workbooks.isNotEmpty);
       final book = state.workbooks['transport.xlsx']!, w = book.workbook;
@@ -982,6 +1021,7 @@ void main() {
 
       // clicks are still at their place
       state.setSize('results', 120);
+      state.toggleExpanded('transport.cmpl');
       await t.pump();
       await t.tap(
         find.descendant(

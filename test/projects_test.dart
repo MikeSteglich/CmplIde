@@ -50,8 +50,7 @@ void main() {
           ),
         );
         final names = {
-          for (final m in state.models) ...m.files,
-          ...state.otherFiles,
+          for (final m in state.models) ...m.shown,
         }.difference(state.missing);
         for (final n in names) {
           await t.runAsync(() => state.open(n));

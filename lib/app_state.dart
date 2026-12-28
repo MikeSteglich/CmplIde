@@ -42,7 +42,11 @@ enum ResultTab { solution, messages, output }
 class ModelFiles {
   final String name;
   final List<String> files; // data and included files as named in the model
-  const ModelFiles(this.name, this.files);
+  final List<String> sameName; // further data files with the name of the model
+  const ModelFiles(this.name, this.files, [this.sameName = const []]);
+
+  /// as in the list on the left
+  List<String> get shown => [...files, ...sameName];
 }
 
 /// file opened before, with its project
@@ -123,17 +127,25 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// models of the project whose files are hidden in the list on the left
-  Set<String> get collapsed => {
-    ...?prefs.getStringList('collapsed:$directory'),
-  };
-  void toggleCollapsed(String model) {
-    final v = collapsed;
-    if (!v.remove(model)) v.add(model);
-    prefs.setStringList('collapsed:$directory', [
-      for (final m in models)
-        if (v.contains(m.name)) m.name,
-    ]);
+  /// Models whose files the list on the left shows. A project just opened shows only its models.
+  final Set<String> expanded = {};
+  void toggleExpanded(String model) {
+    if (!expanded.remove(model)) expanded.add(model);
+    notifyListeners();
+  }
+
+  /// The list has only files that belong to a model: named in it or with its name, and their Excel files.
+  bool isListed(String name) => models.any(
+    (m) => m.name == name || m.shown.any((f) => f == name || bookOf[f] == name),
+  );
+
+  /// shows the files of the models [names] belong to
+  void showInList(Iterable<String> names) {
+    for (final m in models) {
+      if (m.shown.any((f) => names.contains(f) || names.contains(bookOf[f]))) {
+        expanded.add(m.name);
+      }
+    }
     notifyListeners();
   }
 
@@ -291,10 +303,7 @@ class AppState extends ChangeNotifier {
     if (names.length < 2) return deleteProject();
     await store!.delete(dir, name);
     await disk?.forget(dir, name);
-    final next = names.where(
-      (n) => n != name && kindOfFile(n) != FileKind.other,
-    );
-    await openProject(dir, file: next.firstOrNull);
+    await openProject(dir, keepList: true);
   }
 
   Future<void> deleteProject() async {
@@ -390,7 +399,6 @@ class AppState extends ChangeNotifier {
 
   String? directory;
   List<ModelFiles> models = const [];
-  List<String> otherFiles = const [];
   final Set<String> missing = {}; // files named in a model that do not exist
   final Map<String, Document> documents = {}; // open files
   final Map<String, WorkbookFile> workbooks = {}; // open Excel files
@@ -423,12 +431,17 @@ class AppState extends ChangeNotifier {
     _clearResults();
   }
 
-  /// Opens the folder, or the folder of the file [path].
-  Future<void> openProject(String dir, {String? file}) async {
+  /// Opens the folder. [keepList]: the list on the left stays as it is.
+  Future<void> openProject(
+    String dir, {
+    String? file,
+    bool keepList = false,
+  }) async {
     await cancel();
     await disk?.pull(dir);
     final names = await files.list(dir); // fails before anything is closed
     _close();
+    if (!keepList) expanded.clear();
     directory = dir;
     pending = const {};
     diskFolder = null;
@@ -441,7 +454,9 @@ class AppState extends ChangeNotifier {
     final last = prefs.getString('file:$dir');
     final first =
         file ??
-        (names.contains(last) ? last : null) ??
+        (last != null && names.contains(last) && isListed(last)
+            ? last
+            : null) ??
         models.firstOrNull?.name;
     if (first != null) await open(first);
     model ??= models.firstOrNull?.name;
@@ -594,7 +609,6 @@ class AppState extends ChangeNotifier {
         if (w == null || w.isEmpty) continue;
         final book = _bookName(w, names);
         books[f] = book;
-        used.add(book);
         if (!names.contains(book) && !await files.exists(dir, book)) {
           gone.add(book);
         }
@@ -607,24 +621,35 @@ class AppState extends ChangeNotifier {
     bookOf
       ..clear()
       ..addAll(books);
-    models = found;
+    final listed = {
+      for (final m in found) ...[
+        m.name,
+        for (final f in m.files) ...[f, ?books[f]],
+      ],
+    }.map((n) => n.toLowerCase()).toSet();
+    models = [
+      for (final m in found)
+        ModelFiles(m.name, m.files, [
+          for (final n in names)
+            if (!listed.contains(n.toLowerCase()) &&
+                const {
+                  FileKind.data,
+                  FileKind.xls,
+                  FileKind.excel,
+                }.contains(kindOfFile(n)) &&
+                _baseName(n) == _baseName(m.name))
+              n,
+        ]),
+    ];
     missing
       ..clear()
       ..addAll(gone);
-    otherFiles = [
-      for (final n in names)
-        if (!used.contains(n) &&
-            const {
-              FileKind.data,
-              FileKind.xls,
-              FileKind.excel,
-            }.contains(kindOfFile(n)))
-          n,
-    ];
     if (model != null && !names.contains(model)) model = null;
     unawaited(_readData(dir));
     notifyListeners();
   }
+
+  static String _baseName(String n) => p.withoutExtension(n).toLowerCase();
 
   /// files the solution of [model] depends on, that are open - with the models' included files
   Set<String> filesOf(String model) => {
@@ -751,6 +776,7 @@ class AppState extends ChangeNotifier {
     }
     await files.write(directory!, name, FileText(text).encode(text));
     await _rebuild(await files.list(directory!));
+    showInList([name]);
     await open(name);
   }
 

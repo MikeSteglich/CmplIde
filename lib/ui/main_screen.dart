@@ -154,18 +154,22 @@ class MainScreenState extends State<MainScreen> {
 
   Future<void> _openFolder() async {
     if (!await leave()) return;
-    final dir = await getDirectoryPath(confirmButtonText: s('open'));
-    if (dir != null) await openPath(dir);
+    await _try(() async {
+      final dir = await getDirectoryPath(confirmButtonText: s('open'));
+      if (dir != null) await openPath(dir);
+    });
   }
 
   Future<void> _openModel() async {
     if (!await leave()) return;
-    final f = await openFile(
-      acceptedTypeGroups: [
-        const XTypeGroup(label: 'CMPL', extensions: ['cmpl']),
-      ],
-    );
-    if (f != null) await openPath(f.path);
+    await _try(() async {
+      final f = await openFile(
+        acceptedTypeGroups: [
+          const XTypeGroup(label: 'CMPL', extensions: ['cmpl']),
+        ],
+      );
+      if (f != null) await openPath(f.path);
+    });
   }
 
   //*********** projects of the browser ************
@@ -325,7 +329,9 @@ class MainScreenState extends State<MainScreen> {
       if (ok != true) return;
     }
     await state.addFiles(list, from: {for (final f in picked.files) f.name: f});
+    state.showInList(list.keys);
     await _askLacking();
+    _noteUnlisted(list.keys);
   });
 
   /// Saves in the browser and in the files on the disk. A browser that cannot write files downloads them instead.
@@ -620,7 +626,14 @@ class MainScreenState extends State<MainScreen> {
         kindOfFile(name) == FileKind.model ? _emptyModel : _template(name),
       );
       await state.updateDisk();
+      _noteUnlisted([name]);
     });
+  }
+
+  void _noteUnlisted(Iterable<String> names) {
+    final list = names.where((n) => !state.isListed(n));
+    if (list.isEmpty || !mounted) return;
+    showNote(context, s('files.unlisted', {'files': list.join(', ')}));
   }
 
   static const _emptyModel = 'par:\n\nvar:\n\nobj:\n\ncon:\n';
@@ -1065,11 +1078,7 @@ class MainScreenState extends State<MainScreen> {
                           children: [
                             SizedBox(
                               width: side,
-                              child: Sidebar(
-                                state: state,
-                                onOpen: _open,
-                                onNew: _newFile,
-                              ),
+                              child: Sidebar(state: state, onOpen: _open),
                             ),
                             _Splitter(
                               Axis.vertical,
@@ -1147,6 +1156,7 @@ class MainScreenState extends State<MainScreen> {
               label: Text(label),
               onPressed: f,
             );
+      final web = state.store != null;
       const separator = SizedBox(height: 26, child: VerticalDivider(width: 14));
       final unsaved =
           state.isDirty(state.currentFile?.name ?? '') ||
@@ -1171,14 +1181,16 @@ class MainScreenState extends State<MainScreen> {
                 onSelected: (f) => f(),
                 itemBuilder: (_) => [
                   PopupMenuItem(
-                    value: _openFolder,
+                    value: web ? _openFolderFiles : _openFolder,
                     height: 36,
-                    child: Text(s('project.openFolder')),
+                    child: Text(
+                      s(web ? 'web.openFolder' : 'project.openFolder'),
+                    ),
                   ),
                   PopupMenuItem(
-                    value: _openModel,
+                    value: web ? _openFiles : _openModel,
                     height: 36,
-                    child: Text(s('project.openModel')),
+                    child: Text(s(web ? 'web.open' : 'project.openModel')),
                   ),
                   if (state.recent.any((r) => r != state.directory)) ...[
                     const PopupMenuDivider(),

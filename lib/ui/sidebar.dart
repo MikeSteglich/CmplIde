@@ -1,4 +1,4 @@
-/// Files of the project: every model with its data and included files, then the others.
+/// Files of the project: every model with its data and included files. Files without a model are not shown.
 library;
 
 import 'package:flutter/material.dart';
@@ -10,65 +10,34 @@ import 'theme.dart';
 class Sidebar extends StatelessWidget {
   final AppState state;
   final void Function(String name) onOpen;
-  final VoidCallback onNew;
-  const Sidebar({
-    super.key,
-    required this.state,
-    required this.onOpen,
-    required this.onNew,
-  });
+  const Sidebar({super.key, required this.state, required this.onOpen});
 
   @override
   Widget build(BuildContext context) {
-    final s = state.strings, collapsed = state.collapsed;
+    final s = state.strings, expanded = state.expanded;
     return ColoredBox(
       color: Ui.surface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 6, 6, 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(s('files').toUpperCase(), style: Ui.sectionLabel),
-                ),
-                IconButton(
-                  onPressed: onNew,
-                  tooltip: s('file.new'),
-                  icon: const Icon(Icons.add, size: 18),
-                  constraints: const BoxConstraints.tightFor(
-                    width: 30,
-                    height: 30,
-                  ),
-                  padding: EdgeInsets.zero,
-                ),
-              ],
-            ),
+            padding: const EdgeInsets.fromLTRB(14, 12, 6, 8),
+            child: Text(s('files').toUpperCase(), style: Ui.sectionLabel),
           ),
           Expanded(
             child: ListView(
               children: [
                 for (final m in state.models)
-                  if (collapsed.contains(m.name) && m.files.isNotEmpty)
+                  if (!expanded.contains(m.name) && m.shown.isNotEmpty)
                     _file(m.name, 0, open: false, hidden: _below(m))
                   else ...[
-                    _file(m.name, 0, open: m.files.isEmpty ? null : true),
-                    for (final f in m.files) ...[
+                    _file(m.name, 0, open: m.shown.isEmpty ? null : true),
+                    for (final f in m.shown) ...[
                       _file(f, 1, missing: state.missing.contains(f)),
                       if (state.bookOf[f] case final b?)
                         _file(b, 2, missing: state.missing.contains(b)),
                     ],
                   ],
-                if (state.otherFiles.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 14, 0, 4),
-                    child: Text(
-                      s('files.other').toUpperCase(),
-                      style: Ui.sectionLabel,
-                    ),
-                  ),
-                for (final f in state.otherFiles) _file(f, 0),
               ],
             ),
           ),
@@ -112,7 +81,7 @@ class Sidebar extends StatelessWidget {
   }
 
   Set<String> _below(ModelFiles m) => {
-    for (final f in m.files) ...[f, ?state.bookOf[f]],
+    for (final f in m.shown) ...[f, ?state.bookOf[f]],
   };
 
   /// [open]: whether the files of the model are shown, null without files. [hidden]: those not shown, the row stands
@@ -145,7 +114,7 @@ class Sidebar extends StatelessWidget {
                 child: open == null
                     ? null
                     : IconButton(
-                        onPressed: () => state.toggleCollapsed(name),
+                        onPressed: () => state.toggleExpanded(name),
                         tooltip: state.strings(
                           open ? 'files.collapse' : 'files.expand',
                         ),

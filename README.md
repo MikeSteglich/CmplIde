@@ -6,7 +6,7 @@ Cmpl Studio is part of the CMPL distribution, which is built by `Cmpl2/dist/buil
 
 ## Features
 
-- **Projects:** a project is a folder. The files at the left are ordered by model, each with its data and included files (`%data`, `%include`).
+- **Projects:** a project is a folder. The files at the left are ordered by model, each with its data and included files (`%data`, `%include`). A project just opened shows only its models, the arrow before a model shows its files. Data files without a model (not named in one and with another name) are not in the list.
 - **Editor** for CMPL models and CmplData with syntax highlighting, suggestions for names from the model and its data, find and replace.
 - **CmplData as table:** sets and parameters can be changed as table or as text. A change in the table touches only the places concerned, comments and layout stay. A new, removed or renamed element of a set is carried over to the parameters over this set. Ranges copied in Excel can be pasted.
 - **XlsData and Excel:** the sets, parameters and outputs of an XlsData file at the left, the Excel file at the right, with formulas in the language of the app. Solving uses the cells as they are in the window and enters the solution there. The cells of an element are chosen by dragging over them in the sheet; the Excel file is changed only by saving. Excel itself is not needed.
