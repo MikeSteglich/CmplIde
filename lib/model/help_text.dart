@@ -6,7 +6,8 @@
 /// - entry                 list
 /// | term | meaning |      table without a head
 /// ``` ... ```             program text; after "run" follows the objective value for the test with cmpl
-/// everything else is a paragraph of one line, with **bold**, `code` and [links](#id) to other topics
+/// everything else is a paragraph of one line, with **bold**, `code` and [links](#id) to other topics or to a
+/// page: [links](https://...)
 library;
 
 enum HelpKind { heading, paragraph, entry, row, code }
@@ -77,10 +78,12 @@ List<HelpTopic> parseHelp(String text) {
   return topics;
 }
 
-/// part of a line; [link] is the id of a topic
+/// part of a line; [link] is the id of a topic or the address of a page (https://...)
 typedef HelpSpan = ({String text, bool bold, bool code, String? link});
 
-final _marks = RegExp(r'`([^`]+)`|\*\*(.+?)\*\*|\[([^\]]+)\]\(#(\w+)\)');
+final _marks = RegExp(
+  r'`([^`]+)`|\*\*(.+?)\*\*|\[([^\]]+)\]\((?:#(\w+)|(https://[^)\s]+))\)',
+);
 
 List<HelpSpan> helpSpans(String text, {bool bold = false}) {
   final spans = <HelpSpan>[];
@@ -96,7 +99,7 @@ List<HelpSpan> helpSpans(String text, {bool bold = false}) {
     } else if (m[2] case final inner?) {
       spans.addAll(helpSpans(inner, bold: true));
     } else {
-      spans.add((text: m[3]!, bold: bold, code: false, link: m[4]));
+      spans.add((text: m[3]!, bold: bold, code: false, link: m[4] ?? m[5]));
     }
     end = m.end;
   }

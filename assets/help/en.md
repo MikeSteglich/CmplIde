@@ -62,7 +62,6 @@ The web version works like the application. These points are different:
 - **Solve (F5)** uses the model as it is in the window, even if it is not saved yet.
 - **Check model (F7)** only looks for errors in the text.
 - **Cancel (F6)** stops the computation.
-- **Open terminal with CMPL** (menu "Model") opens a terminal in which you can use the command `cmpl` and pyCMPL at once. It is available on Windows, macOS and Linux, not in the browser. You have to install Python yourself.
 
 ## Results
 
@@ -259,6 +258,15 @@ You choose another solver at the top next to "Solve" or in the model. The choice
 
 - **More solvers:** You set up CBC, GLPK, CPLEX and Gurobi in the settings if they are installed on the computer. This is not possible in the web version.
 - **CMPL server:** In the settings, you can choose that a server computes. For that you need its address and an API key. The web version always computes on the server.
+
+# apart | CMPL and pyCMPL on their own
+
+Cmpl Studio includes CMPL and the solvers, you do not have to install anything else. For the command line and for Python, there are two separate packages:
+
+- **CMPL** solves models with the command `cmpl` in a terminal or in scripts: [github.com/MikeSteglich/Cmpl2](https://github.com/MikeSteglich/Cmpl2)
+- **pyCMPL** connects Python with CMPL. You install it with `pip`, CMPL is included: [github.com/MikeSteglich/pyCmpl](https://github.com/MikeSteglich/pyCmpl)
+
+Models, CmplData and XlsData are the same everywhere. Only Cmpl Studio can read a CMPL bundle (`.cmplz`), export the single files for the other programs.
 
 # errors | Frequent errors
 

@@ -11,4 +11,4 @@ PRODUCT_NAME = Cmpl Studio
 PRODUCT_BUNDLE_IDENTIFIER = org.coliop.cmplIde
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 org.coliop. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 Mike Steglich. Licensed under the AGPL-3.0-or-later.

@@ -520,6 +520,11 @@ void main() {
     if (home != null) {
       expect(find.textContaining('Enthält CMPL '), findsOneWidget);
     }
+    for (final url in ['CmplIde', 'Cmpl2', 'pyCmpl', 'CmplServer']) {
+      expect(find.text('github.com/MikeSteglich/$url'), findsOneWidget);
+    }
+    expect(find.textContaining('Coliop'), findsNothing);
+    expect(find.text('Claude (Anthropic)'), findsNWidgets(2));
     await shot(t, 'about');
     await finish(t);
   });
@@ -548,11 +553,45 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byTooltip('Öffnen'), findsOneWidget);
     await shot(t, 'toolbar-narrow');
-    for (final width in [640.0, 700.0, 1039.0, 1040.0, 1100.0]) {
+    for (final width in [640.0, 700.0, 780.0, 1109.0, 1110.0, 1180.0]) {
       t.view.physicalSize = Size(width, 700);
       await t.pumpAndSettle();
       expect(t.takeException(), isNull, reason: 'width $width');
     }
+    await finish(t);
+  });
+
+  testWidgets('language in the toolbar and on the start page', (t) async {
+    await start(t);
+    Future<void> choose(String now, String next) async {
+      await t.tap(find.text(now));
+      await t.pumpAndSettle();
+      await shot(t, 'language-$next');
+      await t.tap(find.widgetWithText(MenuItemButton, next));
+      await until(t, () => state.strings.language != now.toLowerCase());
+      await t.pumpAndSettle();
+    }
+
+    await choose('DE', 'Français');
+    expect(state.strings.language, 'fr');
+    t.view.physicalSize = const Size(1110, 700);
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    await shot(t, 'language-toolbar-fr');
+    await t.pumpWidget(const SizedBox());
+    state.directory = null;
+    await t.pumpWidget(
+      RepaintBoundary(
+        key: const ValueKey('window'),
+        child: StudioApp(
+          state: state,
+          home: MainScreen(state: state),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await choose('FR', 'Italiano');
+    expect(state.strings.language, 'it');
     await finish(t);
   });
 

@@ -1,5 +1,5 @@
-# Cmpl Studio with CMPL for Windows, Linux and macOS (Apple silicon and Intel), each built and tested on its own system
-# (Cmpl2/dist/buildDist.py, branch DevCmpl3).
+# Cmpl Studio, CMPL for the command line and the wheel of pyCMPL for Windows, Linux and macOS (Apple silicon and Intel),
+# each built and tested on its own system (Cmpl2/dist/buildDist.py, branch DevCmpl3).
 #
 # Started by hand (Actions -> Desktop builds, once this file is on the default branch) or by a push whose commit
 # message names the systems, e.g. [build linux] or [build macos macos-intel]. The macOS app is
@@ -36,11 +36,11 @@ jobs:
           if os.environ['BY_HAND'] != 'true':
               text = ' '.join(re.findall(r'\[build ([a-z -]+)\]', text))
           systems = {
-              'linux': {'name': 'Linux', 'os': 'ubuntu-22.04', 'file': '*.tar.gz', 'args': ''},
-              'windows': {'name': 'Windows', 'os': 'windows-latest', 'file': '*.zip', 'args': ''},
-              'macos': {'name': 'macOS', 'os': 'macos-15', 'file': '*.dmg', 'args': '--dmg'},
+              'linux': {'name': 'Linux', 'os': 'ubuntu-22.04', 'args': ''},
+              'windows': {'name': 'Windows', 'os': 'windows-latest', 'args': ''},
+              'macos': {'name': 'macOS', 'os': 'macos-15', 'args': '--dmg'},
               # built on an Intel runner - the app itself is universal, cmpl and cmplStarter are not
-              'macos-intel': {'name': 'macOS-Intel', 'os': 'macos-15-intel', 'file': '*.dmg', 'args': '--dmg'},
+              'macos-intel': {'name': 'macOS-Intel', 'os': 'macos-15-intel', 'args': '--dmg'},
           }
           print('include=' + json.dumps([v for k, v in systems.items() if k in text.split()]))
           PY
@@ -72,8 +72,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - name: Nuitka, and pandoc for the manuals
-        run: python -m pip install nuitka xlwings pypandoc_binary
+      - name: pandoc for the manual
+        run: python -m pip install pypandoc_binary
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -142,7 +142,7 @@ jobs:
             msys=$(cygpath -u "$MSYS2_LOCATION")
             export PATH="$msys/ucrt64/bin:$PATH:$msys/usr/bin"
           fi
-          args=(--no-server)
+          args=(--wheel)
           if [ -n "${SIGN_IDENTITY:-}" ]; then args+=(--sign "$SIGN_IDENTITY" --notarize cmpl-notary); fi
           python dist/buildDist.py "${args[@]}" ${{ matrix.args }} 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
 
@@ -150,7 +150,7 @@ jobs:
       - name: Tests of the app with this CMPL
         working-directory: CmplIde
         run: |
-          home=$(ls -d ../Cmpl2/dist/build/*/Cmpl2 | head -1)
+          home=$(ls -d ../Cmpl2/dist/build/*/CmplStudio | head -1)
           if [ "$RUNNER_OS" = macOS ]; then home="$home/Cmpl Studio.app/Contents/Resources/cmpl"; fi
           home=$(cd "$home" && (pwd -W 2>/dev/null || pwd))
           CMPLHOME="$home/" flutter test -j 1 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
@@ -158,7 +158,7 @@ jobs:
       - name: macOS - start the app
         if: runner.os == 'macOS'
         run: |
-          open -n Cmpl2/dist/build/*/Cmpl2/"Cmpl Studio.app"
+          open -n Cmpl2/dist/build/*/CmplStudio/"Cmpl Studio.app"
           sleep 15
           pgrep -fl "Cmpl Studio.app/Contents/MacOS"
           screencapture -x start-macos.png || true
@@ -166,7 +166,7 @@ jobs:
       - name: Linux - start the app
         if: runner.os == 'Linux'
         run: |
-          cd Cmpl2/dist/build/*/Cmpl2/"Cmpl Studio"
+          cd Cmpl2/dist/build/*/CmplStudio/"Cmpl Studio"
           xvfb-run -s "-screen 0 1400x900x24" bash -c '
             "./Cmpl Studio" & pid=$!; sleep 15
             import -window root "$GITHUB_WORKSPACE/start-linux.png"
@@ -196,7 +196,7 @@ jobs:
         if: ${{ !cancelled() && runner.os == 'Windows' }}
         shell: pwsh
         run: |
-          $app = Get-ChildItem Cmpl2/dist/build/*/Cmpl2/'Cmpl Studio'/'Cmpl Studio.exe'
+          $app = Get-ChildItem Cmpl2/dist/build/*/CmplStudio/'Cmpl Studio'/'Cmpl Studio.exe'
           $p = Start-Process $app.FullName -PassThru
           Start-Sleep 15
           if ($p.HasExited) { throw "The app ended with code $($p.ExitCode)" }
@@ -289,6 +289,10 @@ jobs:
         with:
           name: ${{ matrix.name }}
           path: |
-            Cmpl2/dist/out/${{ matrix.file }}
+            Cmpl2/dist/out/*.tar.gz
+            Cmpl2/dist/out/*.dmg
+            Cmpl2/dist/out/Cmpl-*.zip
+            Cmpl2/dist/out/CmplStudio-windows-*.zip
+            Cmpl2/dist/out/*.whl
             start-*.png
           retention-days: 14

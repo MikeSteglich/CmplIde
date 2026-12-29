@@ -2,7 +2,7 @@
 
 Cmpl Studio (repository: CmplIde) is the IDE of [CMPL](https://github.com/MikeSteglich/Cmpl2) (Coliop|Coin Mathematical Programming Language) for macOS, Windows and Linux. It is written in Flutter and succeeds Coliop (Qt).
 
-Cmpl Studio is part of the CMPL distribution, which is built by `Cmpl2/dist/buildDist.py`. A project of the Technical University of Applied Sciences Wildau.
+Cmpl Studio is a package of its own that contains CMPL and the solvers HiGHS and SCIP. CMPL for the command line and pyCMPL for Python are separate packages. All three are built by `Cmpl2/dist/buildDist.py`. A project of the Technical University of Applied Sciences Wildau.
 
 ## Features
 
@@ -19,8 +19,8 @@ Cmpl Studio is part of the CMPL distribution, which is built by `Cmpl2/dist/buil
 - **Nonlinear models** with SCIP, if it is part of the CMPL runtime, or with Gurobi from version 14 on.
 - **More solvers** installed on the computer (CBC, GLPK, CPLEX, Gurobi): found, chosen and tested in the settings, their paths are in `~/.cmpl3/solvers`.
 - **Results:** objective and statistics, solution as table, list of variables and constraints, messages with a jump to the line, live output of cmpl and the solver.
-- **Short help** (F1): thirteen topics with search, shown for the word of CMPL at the cursor or the kind of the current file. The menu also opens the manual of CMPL in the browser: the desktop app takes it from `doc/` of the CMPL runtime, together with that of pyCMPL, the web version from its server (`cmpl-manual.html` beside the app, put there by `setupServer.sh`).
-- German, English, French, Italian and Spanish. The language of the system is chosen at the first start; XlsData shows and reads formulas, numbers and error values as Excel does in the chosen language.
+- **Short help** (F1): fourteen topics with search, shown for the word of CMPL at the cursor or the kind of the current file. The menu also opens the manual of CMPL in the browser: the desktop app takes it from `doc/` of the CMPL runtime, the web version from its server (`cmpl-manual.html` beside the app, put there by `setupServer.sh`).
+- German, English, French, Italian and Spanish. The language can be changed at any time with the button in the toolbar and on the start page. The language of the system is chosen at the first start; XlsData shows and reads formulas, numbers and error values as Excel does in the chosen language.
 
 `.xlsm` files and creating new Excel files are not supported. The window shows fonts, colours, borders, number formats, alignment, column widths, row heights and merged cells of a workbook, but no charts, pictures, conditional formatting or table styles; they stay in the file.
 
@@ -45,7 +45,7 @@ The runtime (a folder with `bin/cmpl`) is searched in this order, see `lib/backe
 
 1. environment variable `CMPL_STUDIO_HOME`, for the development
 2. macOS: `Cmpl Studio.app/Contents/Resources/cmpl/`
-3. beside the app as in the CMPL distribution
+3. beside the app as in the package of Cmpl Studio
 
 ## Development
 
@@ -72,16 +72,16 @@ CMPLHOME=/path/to/cmpl/ flutter test
 
 ## Distribution
 
-The CMPL distribution with Cmpl Studio is built in the Cmpl2 repository, on each target system:
+The package of Cmpl Studio is built in the Cmpl2 repository, on each target system:
 
 ```bash
 cd ../Cmpl2
-python3 dist/buildDist.py                  # cmpl, HiGHS, cmplStarter, cmplServer and Cmpl Studio
+python3 dist/buildDist.py                  # Cmpl Studio, and CMPL for the command line
 python3 dist/buildDist.py --ide-bundle "../CmplIde/build/macos/Build/Products/Release/Cmpl Studio.app"   # already built IDE
 ```
 
 `buildDist.py` runs `flutter build <os> --release` in `../CmplIde` (`--ide-src`). Then it puts the IDE together with the runtime:
-- **Windows, Linux:** the IDE goes to `Cmpl2/Cmpl Studio/`, and its program `cmpl_ide[.exe]` is renamed to `Cmpl Studio[.exe]`. On Windows the VC++ runtime DLLs are added.
+- **Windows, Linux:** the IDE goes to `CmplStudio/Cmpl Studio/`, and its program `cmpl_ide[.exe]` is renamed to `Cmpl Studio[.exe]`. On Windows the VC++ runtime DLLs are added.
 - **macOS:** the runtime is embedded into the app and the app is signed again. With `--sign` / `--notarize` this uses a Developer ID and notarizes, see `Cmpl2/dist/README.md`.
 
 The Xcode build phase **Bundle CMPL Runtime** (Release only) calls the bundler `$CMPL_BUNDLER` (default `../../pyCmplBin/bundleCmplIntoApp.sh`). If it does not exist, the phase only prints a warning. `buildDist.py` sets `CMPL_BUNDLER` to a path that does not exist and embeds the runtime itself.
@@ -96,9 +96,9 @@ tool/buildWeb.sh
 
 `web/xlsdata.js` and `web/xlsdata.wasm` are the library for Excel data as WebAssembly. `.github/workflows/web.yml` builds and commits them for a push with `[build wasm]` in the commit message, and builds the web version with `[build web]`.
 
-`.github/workflows/desktop.yml` builds and tests the distribution for Windows, Linux and macOS (Apple silicon and Intel, one `.dmg` each) with the branch DevCmpl3 of Cmpl2, without cmplServer. A push builds only the systems named in the commit message, e.g. `[build linux]` or `[build macos macos-intel]`; by hand it is started under Actions. The results are attached to the run.
+`.github/workflows/desktop.yml` builds and tests Cmpl Studio, CMPL for the command line and the wheel of pyCMPL for Windows, Linux and macOS (Apple silicon and Intel) with the branch DevCmpl3 of Cmpl2 and devCmpl3 of pyCmpl. A push builds only the systems named in the commit message, e.g. `[build linux]` or `[build macos macos-intel]`; by hand it is started under Actions. The results are attached to the run, one artifact for each system.
 
-The macOS app comes as a `.dmg` to drag it to Applications. With these secrets of the repository (the same as in LogisticsLabApp) it is signed with a Developer ID and notarized by Apple, without them it is signed ad hoc and macOS blocks it after a download:
+The macOS app comes as a `.dmg` to drag it to Applications, CMPL as a `.zip`. With these secrets of the repository (the same as in LogisticsLabApp) both are signed with a Developer ID and notarized by Apple, without them the app is signed ad hoc and macOS blocks it after a download:
 
 | Secret | |
 |---|---|

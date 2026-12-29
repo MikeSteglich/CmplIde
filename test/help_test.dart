@@ -35,6 +35,9 @@ void main() {
       (text: 'e', bold: false, code: false, link: 'f'),
       (text: '.', bold: false, code: false, link: null),
     ]);
+    expect(helpSpans('[a](https://b.c/d)'), [
+      (text: 'a', bold: false, code: false, link: 'https://b.c/d'),
+    ]);
     expect(wordAt('  sum{ i in S }', 5), 'sum');
     expect(wordAt('%opt x', 0), '');
     expect(wordAt('', 0), '');
@@ -72,7 +75,13 @@ void main() {
           if (b.kind != HelpKind.code) {
             expect(code(spans), code(original), reason: reason);
             expect(links(spans), links(original), reason: reason);
-            expect(ids, containsAll(links(spans).nonNulls), reason: reason);
+            expect(
+              ids,
+              containsAll(
+                links(spans).nonNulls.where((x) => !x.startsWith('https://')),
+              ),
+              reason: reason,
+            );
             for (final x in spans.where((x) => !x.code)) {
               expect(x.text, isNot(contains('`')), reason: reason);
               expect(x.text, isNot(contains('**')), reason: reason);

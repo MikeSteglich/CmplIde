@@ -62,7 +62,6 @@ La versione web funziona come l’applicazione. Questi punti sono diversi:
 - **Risolvi (F5)** usa il modello così com’è nella finestra, anche se non è ancora salvato.
 - **Verifica modello (F7)** cerca solo gli errori di scrittura.
 - **Annulla (F6)** interrompe il calcolo.
-- **Apri un terminale con CMPL** (menu «Modello») apre un terminale in cui si possono usare subito il comando `cmpl` e pyCMPL. È disponibile su Windows, macOS e Linux, non nel browser. Python va installato a parte.
 
 ## Risultati
 
@@ -259,6 +258,15 @@ Un altro solver si sceglie in alto accanto a «Risolvi» oppure nel modello. La 
 
 - **Altri solver:** CBC, GLPK, CPLEX e Gurobi si configurano nelle impostazioni, se sono installati sul computer. Nella versione web non è possibile.
 - **Server CMPL:** Nelle impostazioni si può scegliere di calcolare su un server. Servono il suo indirizzo e una chiave API. La versione web calcola sempre sul server.
+
+# apart | CMPL e pyCMPL da soli
+
+Cmpl Studio contiene CMPL e i solver, non occorre installare altro. Per la riga di comando e per Python ci sono due pacchetti separati:
+
+- **CMPL** risolve modelli con il comando `cmpl` in un terminale o negli script: [github.com/MikeSteglich/Cmpl2](https://github.com/MikeSteglich/Cmpl2)
+- **pyCMPL** collega Python a CMPL. Si installa con `pip` e contiene CMPL: [github.com/MikeSteglich/pyCmpl](https://github.com/MikeSteglich/pyCmpl)
+
+Modelli, CmplData e XlsData sono uguali ovunque. Solo Cmpl Studio può leggere un pacchetto CMPL (`.cmplz`); per gli altri programmi si esportano i singoli file.
 
 # errors | Errori frequenti
 
