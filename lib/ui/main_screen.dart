@@ -1737,7 +1737,7 @@ class MainScreenState extends State<MainScreen> {
             ),
           ],
           if (system?.openShell case final Future<void> Function() shell)
-            [Command('CmplShell', () => _try(shell))],
+            [Command(s('terminal'), () => _try(shell))],
         ],
       ),
       (
@@ -2019,7 +2019,7 @@ class MainScreenState extends State<MainScreen> {
               : () => _solve(checkOnly: true),
         ),
         if (system?.openShell case final Future<void> Function() shell)
-          Command('CmplShell', () => _try(shell)),
+          Command(s('terminal'), () => _try(shell)),
       ],
       [
         Command(s('help'), _openHelp),

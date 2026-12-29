@@ -62,6 +62,7 @@ La versión web funciona como la aplicación. Estos puntos son diferentes:
 - **Resolver (F5)** usa el modelo tal como está en la ventana, aunque todavía no esté guardado.
 - **Comprobar el modelo (F7)** solo busca errores de escritura.
 - **Cancelar (F6)** detiene el cálculo.
+- **Abrir un terminal con CMPL** (menú «Modelo») abre un terminal en el que puede usar directamente el comando `cmpl` y pyCMPL. Está disponible en Windows, macOS y Linux, no en el navegador. Python debe instalarlo usted mismo.
 
 ## Resultados
 

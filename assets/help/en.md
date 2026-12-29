@@ -62,6 +62,7 @@ The web version works like the application. These points are different:
 - **Solve (F5)** uses the model as it is in the window, even if it is not saved yet.
 - **Check model (F7)** only looks for errors in the text.
 - **Cancel (F6)** stops the computation.
+- **Open terminal with CMPL** (menu "Model") opens a terminal in which you can use the command `cmpl` and pyCMPL at once. It is available on Windows, macOS and Linux, not in the browser. You have to install Python yourself.
 
 ## Results
 

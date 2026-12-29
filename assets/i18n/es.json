@@ -25,6 +25,8 @@
  "manual": "Manual de CMPL",
  "manual.py": "Manual de pyCMPL",
  "manual.missing": "No se ha encontrado el manual.",
+ "terminal": "Abrir un terminal con CMPL",
+ "terminal.missing": "No se ha encontrado ningún terminal. Instale, por ejemplo, xterm.",
  "window.new": "Nueva ventana",
  "welcome": "Abra un modelo o una carpeta con modelos, o cree un modelo nuevo.",
  "project.recent": "Recientes",

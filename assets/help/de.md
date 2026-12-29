@@ -62,6 +62,7 @@ Die Web-Version funktioniert wie das Programm. Diese Punkte sind anders:
 - **Lösen (F5)** rechnet mit dem Stand im Fenster, auch wenn er noch nicht gespeichert ist.
 - **Modell prüfen (F7)** sucht nur nach Schreibfehlern.
 - **Abbrechen (F6)** beendet die Berechnung.
+- **Terminal mit CMPL öffnen** (Menü „Modell“) öffnet ein Terminal, in dem Sie den Befehl `cmpl` und pyCMPL sofort verwenden können. Das gibt es unter Windows, macOS und Linux, nicht im Browser. Python müssen Sie selbst installieren.
 
 ## Ergebnisse
 
