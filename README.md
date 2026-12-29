@@ -37,7 +37,7 @@ Cmpl Studio is part of the CMPL distribution, which is built by `Cmpl2/dist/buil
 
 ## Running CMPL
 
-Cmpl Studio starts the program `cmpl` directly, without Python: `cmpl <model> -data-stdin <model> -cmsg 1 -solution 1`. The model goes over stdin, messages and solution come as XML over stdout. Changed data files that are not saved yet are passed as temporary files with `-filealias`, and so are the values of an XlsData file, as CmplData: `%xlsdata` is replaced by `%data` in the text for cmpl. Only HiGHS leaves a file in the project folder (`Highs.log`).
+Cmpl Studio starts the program `cmpl` directly, without Python: `cmpl <model> -data-stdin <model> -cmsg 1 -solution 1`. The model goes over stdin, messages and solution come as JSON over stdout. Changed data files that are not saved yet are passed as temporary files with `-filealias`, and so are the values of an XlsData file, as CmplData: `%xlsdata` is replaced by `%data` in the text for cmpl. Only HiGHS leaves a file in the project folder (`Highs.log`).
 
 The runtime (a folder with `bin/cmpl`) is searched in this order, see `lib/backend/backend_local_io.dart`:
 

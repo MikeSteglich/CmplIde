@@ -100,7 +100,7 @@ void main() {
         final run = await backend.solve(request(_model));
         final output = run.output.join();
         final r = await run.result;
-        expect(r.messages!.status, 'normal');
+        expect(r.messages!.status, 'ok');
         final s = r.solutions!.solutions.single;
         expect(
           (r.solutions!.objectiveName, s.status, s.value),
@@ -119,7 +119,7 @@ void main() {
         ]);
         final o = await output;
         expect(o, contains('Model status'));
-        expect(o, isNot(contains('xml')));
+        expect(o, isNot(contains('formatVersion')));
         final left = dir.listSync().map((f) => f.uri.pathSegments.last).toSet();
         expect(left.difference({'Highs.log'}), {'d.cdat'});
       },
@@ -169,7 +169,7 @@ void main() {
       File('${dir.path}/d.cdat').writeAsStringSync(_data);
       final run = await backend.solve(request(_model, check: true));
       final r = await run.result;
-      expect((r.messages?.status, r.solutions), ('normal', null));
+      expect((r.messages?.status, r.solutions), ('ok', null));
     });
 
     test(

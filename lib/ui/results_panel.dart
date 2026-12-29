@@ -301,14 +301,9 @@ class _SolutionViewState extends State<SolutionView> {
   static List<_Group> _grouped(List<SolutionLine> lines) {
     final result = <String, _Group>{};
     for (final l in lines) {
-      final b = l.name.indexOf('[');
-      final name = b < 0 ? '' : l.name.substring(0, b);
+      final name = l.index.isEmpty ? '' : l.symbol;
       final g = result.putIfAbsent(name, () => _Group(name));
-      g.keys.add(
-        b < 0
-            ? [l.name]
-            : l.name.substring(b + 1, l.name.length - 1).split(','),
-      );
+      g.keys.add(l.index.isEmpty ? [l.name] : l.index);
       g.lines.add(l);
     }
     return result.values.toList();
@@ -452,10 +447,6 @@ class _SolutionViewState extends State<SolutionView> {
         );
 
   String _number(double v) => widget.state.strings.number(v, decimals: 6);
-  String _bound(String b) {
-    final v = double.tryParse(b);
-    return v == null ? b.replaceAll('inf', '∞') : _number(v);
-  }
 
   (Object, Object, Object, Object, Object)? _cacheKey;
   _Table? _cache;
@@ -594,9 +585,9 @@ class _SolutionViewState extends State<SolutionView> {
                   ? const {'L': '≤', 'G': '≥', 'E': '='}[l.type] ?? l.type
                   : l.type,
               _number(l.activity),
-              _bound(l.lower),
-              _bound(l.upper),
-              _bound(l.marginal),
+              l.lower == null ? '-∞' : _number(l.lower!),
+              l.upper == null ? '∞' : _number(l.upper!),
+              l.marginal == null ? '' : _number(l.marginal!),
             ],
       ],
       2,

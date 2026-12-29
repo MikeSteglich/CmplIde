@@ -206,13 +206,16 @@ class _LocalRun implements SolveRun {
         messages = splitter.messages;
         solutions = splitter.solutions;
       }
+      if (splitter.oldCmpl && !_cancelled) {
+        throw const BackendException('run.oldCmpl');
+      }
       _result.complete(
         SolveResult(
           cancelled: _cancelled,
           exitCode: code,
           messages: messages == null
               ? null
-              : CmplMessages(messages.status, messages.text, [
+              : CmplMessages(messages.status, [
                   for (final m in messages.messages) m.inFile(_names(m.file)),
                 ]),
           solutions: solutions,

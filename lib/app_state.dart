@@ -1500,10 +1500,12 @@ class AppState extends ChangeNotifier {
 
   /// writes the solution into the open workbooks; the files are saved by the user
   void _enterSolution(List<_XlsRun> xls) {
+    if (xls.isEmpty) return;
+    final solution = jsonEncode(solutions!.json);
     for (final x in xls) {
       try {
         final cells = checked(
-          _lib!.call('xd_solution', [x.xdat, x.inputs, solutions!.xml]),
+          _lib!.call('xd_solution', [x.xdat, x.inputs, solution]),
         );
         x.book.change((w) => w.applySolution(cells));
       } catch (e) {

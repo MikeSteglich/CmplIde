@@ -122,6 +122,8 @@ class RemoteBackend extends Backend {
         'needed': minServerCmpl,
         'version': _cmplOf(i),
       });
+    } else if ((i['resultFormats'] as List?)?.contains('json') != true) {
+      e = BackendException('server.noJson', {'version': _cmplOf(i)});
     } else {
       return;
     }
@@ -155,6 +157,7 @@ class RemoteBackend extends Backend {
         'files': await collect(r),
         if (r.solver != null) 'options': ['-solver', r.solver!],
         'mode': r.checkOnly ? 'check' : 'solve',
+        'resultFormat': 'json',
       });
     } on BackendException catch (e) {
       // updated in the meantime
@@ -264,9 +267,8 @@ class _RemoteRun implements SolveRun {
       if (_cancelled) return const SolveResult(cancelled: true);
       throw BackendException('server.stopped', {'message': '${a['message']}'});
     }
-    final documents = a['messages'] as String?;
-    final messages = documents == null ? null : RemoteBackend._names(documents);
-    final solution = a['solution'] as String?;
+    final messages = a['messages'] as Map<String, dynamic>?;
+    final solution = a['solution'] as Map<String, dynamic>?;
     final text = RemoteBackend._names('${a['message'] ?? ''}');
     if (status == 'error' && (a['reason'] != 'cmpl' || messages == null)) {
       throw BackendException('server.stopped', {'message': text});
@@ -274,9 +276,12 @@ class _RemoteRun implements SolveRun {
     return SolveResult(
       // the documents are only there if they have content
       messages: messages == null
-          ? CmplMessages('normal', text, const [])
-          : CmplMessages.parse(messages),
-      solutions: solution == null ? null : CmplSolutions.parse(solution),
+          ? const CmplMessages('ok', [])
+          : CmplMessages.fromJson(
+              jsonDecode(RemoteBackend._names(jsonEncode(messages)))
+                  as Map<String, dynamic>,
+            ),
+      solutions: solution == null ? null : CmplSolutions.fromJson(solution),
     );
   }
 

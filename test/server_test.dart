@@ -57,7 +57,10 @@ void main() {
       final i =
           info ??
           [
-            {'cmpl': '3.0.0'},
+            {
+              'cmpl': '3.0.0',
+              'resultFormats': ['xml', 'json'],
+            },
           ];
       final (code, body) = r.url.path == '/v1/info'
           ? (200, i.length > 1 ? i.removeAt(0) : i.first)
@@ -342,6 +345,7 @@ void main() {
     Map<String, Object> server(String cmpl, String studio) => {
       'cmpl': cmpl,
       'cmplBuild': 'abc',
+      'resultFormats': ['xml', 'json'],
       'minClientVersions': {'cmpl': '9.0.0', 'cmplStudio': studio},
     };
     Future<(String?, List<String>)> solve(
@@ -377,6 +381,11 @@ void main() {
     (error, calls) = await solve([old]);
     expect(error, 'server.tooOld $minServerCmpl 2.9.0 (abc)');
     expect(calls, ['info']);
+    (error, calls) = await solve([
+      {...good}..remove('resultFormats'),
+    ]);
+    expect(error, 'server.noJson null 3.0.0 (abc)');
+    expect(calls, ['info']);
     // updated since the server was asked last
     expect((await solve([old, good], asked: true)).$1, isNull);
     expect(
@@ -388,7 +397,7 @@ void main() {
   test('error on a server with another cmpl', () async {
     SharedPreferences.setMockInitialValues({'language': 'en'});
     write('m.cmpl', 'var:');
-    Future<List<String>> solve(String build, String messages) async {
+    Future<List<String>> solve(String build, Object messages) async {
       final state = await AppState.create(
         backend: _Cmpl('3.0.0 (own)'),
         files: LocalFiles(),
@@ -401,7 +410,11 @@ void main() {
         ],
         null,
         [
-          {'cmpl': '3.0.0', 'cmplBuild': build},
+          {
+            'cmpl': '3.0.0',
+            'cmplBuild': build,
+            'resultFormats': ['xml', 'json'],
+          },
         ],
       );
       await state.solve();
@@ -409,9 +422,17 @@ void main() {
       return [for (final m in state.messages) '${m.type} ${m.description}'];
     }
 
-    const error =
-        '<CmplMessages><general><generalStatus>error</generalStatus></general><messages>'
-        '<message type="error" location="m.cmpl:1.1" description="bad"/></messages></CmplMessages>';
+    const error = {
+      'format': 'CmplMessages',
+      'status': 'error',
+      'messages': [
+        {
+          'type': 'error',
+          'text': 'bad',
+          'location': {'file': 'm.cmpl', 'line': 1, 'column': 1},
+        },
+      ],
+    };
     expect(await solve('own', error), ['error bad']);
     final list = await solve('other', error);
     expect(list, hasLength(2));
