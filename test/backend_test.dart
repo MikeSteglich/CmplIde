@@ -172,6 +172,26 @@ void main() {
       expect((r.messages?.status, r.solutions), ('ok', null));
     });
 
+    test('check does not complain about the solver and its options', () async {
+      for (final header in ['', '%solver scip\n%display nonzeros\n']) {
+        final run = await backend.solve(
+          SolveRequest(
+            directory: dir.path,
+            modelName: 'm.cmpl',
+            modelText:
+                '${header}var: x: real[0..5];\nobj: x -> max;\ncon: x <= 4;\n',
+            solver: 'HIGHS',
+            checkOnly: true,
+          ),
+        );
+        final output = run.output.join();
+        final r = await run.result;
+        expect(r.messages?.status, 'ok');
+        expect(r.messages?.messages.map((m) => m.description), isEmpty);
+        expect(await output, isNot(contains('warning')));
+      }
+    });
+
     test(
       'check knows all functions, needs cmpl from 28 December 2026',
       () async {
