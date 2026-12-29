@@ -1067,7 +1067,9 @@ void main() {
       await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await t.sendKeyEvent(LogicalKeyboardKey.keyS);
       await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-      await Future<void>.delayed(const Duration(milliseconds: 500));
+      for (var i = 0; i < 100 && d.dirty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
     });
     expect(d.dirty, isFalse);
     expect(file(d.name), startsWith('# saved'));

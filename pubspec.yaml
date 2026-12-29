@@ -58,6 +58,8 @@ dependencies:
   hooks: ^2.2.0
   web: ^1.1.2
   http: ^1.6.0
+  # links of the web version: legal notice, privacy policy, source code
+  url_launcher: ^6.3.3
   # ZIP files of whole projects in the browser
   archive: ^4.0.0
 
