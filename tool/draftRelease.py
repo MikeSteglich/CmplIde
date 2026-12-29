@@ -66,7 +66,7 @@ def main():
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
-        files = {}
+        files, others = {}, set()
         for a in api(f"repos/{OWNER}/CmplIde/actions/runs/{args.run}/artifacts?per_page=100")["artifacts"]:
             print(f"{a['name']} ({a['size_in_bytes'] / 1e6:.0f} MB)", flush=True)
             archive = tmp / f"{a['id']}.zip"
@@ -75,6 +75,8 @@ def main():
             with zipfile.ZipFile(archive) as z:
                 for m in z.infolist():
                     name = Path(m.filename).name
+                    if name.endswith((".whl", ".dmg", ".zip", ".tar.gz")) and name not in wanted:
+                        others.add(name)
                     if name in wanted:
                         if name in files:
                             sys.exit(f"{name} is there twice")
@@ -84,7 +86,9 @@ def main():
                                 dst.write(block)
             archive.unlink()
         if missing := wanted - files.keys():
-            sys.exit("The run has no " + ", ".join(sorted(missing)))
+            # e.g. another manylinux_2_* of the wheel for Linux: buildDist.py takes it from the programs
+            sys.exit(f"The run has no {', '.join(sorted(missing))}\nOther packages of the run: "
+                     f"{', '.join(sorted(others)) or 'none'}\nIf only a name has changed, change it in {PAGE.name}.")
         sums = "".join(f"{hashlib.sha256(files[n].read_bytes()).hexdigest()}  {n}\n" for n in sorted(files))
         print(sums, end="")
         if args.check:
