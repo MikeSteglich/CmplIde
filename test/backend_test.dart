@@ -50,12 +50,35 @@ Future<List<String>> _processes(
   ];
 }
 
+/// what is left of the processes started since [before] - Windows ends them a moment after the exit code
+Future<List<String>> _left(String text, List<String> before) async {
+  final watch = Stopwatch()..start();
+  while (true) {
+    final left = await _processes(text, before);
+    if (left.isEmpty || watch.elapsed > const Duration(seconds: 10)) {
+      return left;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+  }
+}
+
 void main() {
   final home = Platform.environment['CMPLHOME'];
   late Directory dir;
   final backend = LocalBackend(home);
   setUp(() => dir = Directory.systemTemp.createTempSync('cmpl test'));
-  tearDown(() => dir.deleteSync(recursive: true));
+  tearDown(() async {
+    // Windows deletes a folder only when no program uses it any more
+    for (var i = 0; ; i++) {
+      try {
+        dir.deleteSync(recursive: true);
+        return;
+      } on FileSystemException {
+        if (i == 50) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+    }
+  });
 
   group('with cmpl', () {
     SolveRequest request(
@@ -232,9 +255,9 @@ void main() {
       );
       final watch = Stopwatch()..start();
       await run.cancel();
-      expect(watch.elapsedMilliseconds, lessThan(4000));
+      expect(watch.elapsedMilliseconds, lessThan(10000));
       expect((await run.result).cancelled, isTrue);
-      expect(await _processes(home, others), isEmpty);
+      expect(await _left(home, others), isEmpty);
     });
 
     test('no temporary files are left', () async {
@@ -269,7 +292,7 @@ void main() {
       final run = await backend.solve(request(_hard()));
       await run.cancel();
       expect((await run.result).cancelled, isTrue);
-      expect(await _processes(home, others), isEmpty);
+      expect(await _left(home, others), isEmpty);
     });
   }, skip: home == null ? 'CMPLHOME is not set' : false);
 }

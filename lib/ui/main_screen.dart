@@ -31,6 +31,7 @@ import 'data_view.dart';
 import 'dialogs.dart';
 import 'editor_view.dart';
 import 'print.dart';
+import 'legal.dart';
 import 'results_panel.dart';
 import 'settings_dialog.dart';
 import 'sheet_view.dart';
@@ -1869,6 +1870,9 @@ class MainScreenState extends State<MainScreen> {
     listenable: state,
     builder: (context, _) => _withMenus(
       Scaffold(
+        bottomNavigationBar: state.pageServer == null
+            ? null
+            : LegalBar(state.strings),
         body: state.directory == null
             ? _welcome()
             : Column(
