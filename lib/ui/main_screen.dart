@@ -1504,7 +1504,7 @@ class MainScreenState extends State<MainScreen> {
 
   /// opens the manual of CMPL, null: there is none
   VoidCallback? get _manual => widget.system != null
-      ? () => _try(() => _openManual(cmplManual))
+      ? () => _try(_openManual)
       : _webManual
       ? () => _try(
           () => launchUrl(
@@ -1514,8 +1514,8 @@ class MainScreenState extends State<MainScreen> {
         )
       : null;
 
-  Future<void> _openManual(String name) async {
-    final ok = await widget.system!.openManual(name);
+  Future<void> _openManual() async {
+    final ok = await widget.system!.openManual(cmplManual);
     if (!ok && mounted) showNote(context, s('manual.missing'));
   }
 
@@ -1727,8 +1727,6 @@ class MainScreenState extends State<MainScreen> {
               const SingleActivator(LogicalKeyboardKey.f6),
             ),
           ],
-          if (system?.openShell case final Future<void> Function() shell)
-            [Command(s('terminal'), () => _try(shell))],
         ],
       ),
       (
@@ -1741,11 +1739,6 @@ class MainScreenState extends State<MainScreen> {
               const SingleActivator(LogicalKeyboardKey.f1),
             ),
             if (_manual case final open?) Command(s('manual'), open),
-            if (system != null)
-              Command(
-                s('manual.py'),
-                () => _try(() => _openManual(pyCmplManual)),
-              ),
           ],
           if (!_systemMenu)
             [Command(s('about'), () => showAbout(context, state))],
@@ -2037,8 +2030,6 @@ class MainScreenState extends State<MainScreen> {
               ? null
               : () => _solve(checkOnly: true),
         ),
-        if (system?.openShell case final Future<void> Function() shell)
-          Command(s('terminal'), () => _try(shell)),
       ],
       [
         Command.menu(s('settings.language'), [_languages]),

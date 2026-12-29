@@ -4,6 +4,7 @@ library;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../i18n/strings.dart';
 import '../model/help_text.dart';
@@ -89,7 +90,11 @@ class _HelpState extends State<_Help> {
     if (link != null) {
       tap = TapGestureRecognizer()
         ..onTap = () {
-          if (_find(link) case final t?) _show(t);
+          if (link.startsWith('https://')) {
+            launchUrl(Uri.parse(link), webOnlyWindowName: '_blank');
+          } else if (_find(link) case final t?) {
+            _show(t);
+          }
         };
       _links.add(tap);
     }
