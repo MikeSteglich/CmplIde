@@ -1702,16 +1702,7 @@ class MainScreenState extends State<MainScreen> {
                 m == state.look,
               ),
           ],
-          [
-            for (final l in supportedLanguages)
-              Command(
-                languageNames[l]!,
-                () => state.setLanguage(l),
-                null,
-                const [],
-                l == s.language,
-              ),
-          ],
+          _languages,
         ],
       ),
       (
@@ -1822,6 +1813,34 @@ class MainScreenState extends State<MainScreen> {
     s('settings.menu'),
     () => showSettings(context, state),
     _key(LogicalKeyboardKey.comma),
+  );
+
+  List<Command> get _languages => [
+    for (final l in supportedLanguages)
+      Command(
+        languageNames[l]!,
+        () => state.setLanguage(l),
+        null,
+        const [],
+        l == s.language,
+      ),
+  ];
+
+  /// the language of the app at one click: its code and a menu
+  Widget _languageButton() => MenuAnchor(
+    builder: (context, menu, _) => Tooltip(
+      message: s('settings.language'),
+      child: TextButton.icon(
+        style: TextButton.styleFrom(
+          foregroundColor: Ui.text,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+        ),
+        icon: const Icon(Icons.language, size: 18),
+        label: Text(s.language.toUpperCase()),
+        onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+      ),
+    ),
+    menuChildren: [for (final c in _languages) _menuItem(c)],
   );
 
   Widget _withMenus(Widget child) {
@@ -2022,6 +2041,7 @@ class MainScreenState extends State<MainScreen> {
           Command(s('terminal'), () => _try(shell)),
       ],
       [
+        Command.menu(s('settings.language'), [_languages]),
         Command(s('help'), _openHelp),
         Command(s('about'), () => showAbout(context, state)),
       ],
@@ -2030,7 +2050,7 @@ class MainScreenState extends State<MainScreen> {
 
   Widget _bar() => LayoutBuilder(
     builder: (context, size) {
-      final compact = size.maxWidth < 1040; // icons without text
+      final compact = size.maxWidth < 1110; // icons without text
       Widget tool(IconData icon, String label, VoidCallback? f) => compact
           ? IconButton(tooltip: label, icon: Icon(icon, size: 19), onPressed: f)
           : TextButton.icon(
@@ -2076,7 +2096,7 @@ class MainScreenState extends State<MainScreen> {
             const SizedBox(width: 3),
             ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: ((size.maxWidth - (compact ? 660 : 880)) * 0.6).clamp(
+                maxWidth: ((size.maxWidth - (compact ? 730 : 990)) * 0.6).clamp(
                   50,
                   260,
                 ),
@@ -2213,6 +2233,7 @@ class MainScreenState extends State<MainScreen> {
                       ),
                     ),
             ),
+            if (size.maxWidth >= 780) _languageButton(), // else in the menu
             IconButton(
               onPressed: _settings.action,
               tooltip: s('settings'),
@@ -2343,14 +2364,17 @@ class MainScreenState extends State<MainScreen> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             spacing: 14,
             children: [
-              Logo(48),
-              Text(
-                appName,
-                style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600),
+              const Logo(48),
+              const Expanded(
+                child: Text(
+                  appName,
+                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600),
+                ),
               ),
+              _languageButton(),
             ],
           ),
           const SizedBox(height: 6),

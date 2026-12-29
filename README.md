@@ -20,7 +20,7 @@ Cmpl Studio is part of the CMPL distribution, which is built by `Cmpl2/dist/buil
 - **More solvers** installed on the computer (CBC, GLPK, CPLEX, Gurobi): found, chosen and tested in the settings, their paths are in `~/.cmpl3/solvers`.
 - **Results:** objective and statistics, solution as table, list of variables and constraints, messages with a jump to the line, live output of cmpl and the solver.
 - **Short help** (F1): thirteen topics with search, shown for the word of CMPL at the cursor or the kind of the current file. The menu also opens the manual of CMPL in the browser: the desktop app takes it from `doc/` of the CMPL runtime, together with that of pyCMPL, the web version from its server (`cmpl-manual.html` beside the app, put there by `setupServer.sh`).
-- German, English, French, Italian and Spanish. The language of the system is chosen at the first start; XlsData shows and reads formulas, numbers and error values as Excel does in the chosen language.
+- German, English, French, Italian and Spanish. The language can be changed at any time with the button in the toolbar and on the start page. The language of the system is chosen at the first start; XlsData shows and reads formulas, numbers and error values as Excel does in the chosen language.
 
 `.xlsm` files and creating new Excel files are not supported. The window shows fonts, colours, borders, number formats, alignment, column widths, row heights and merged cells of a workbook, but no charts, pictures, conditional formatting or table styles; they stay in the file.
 
