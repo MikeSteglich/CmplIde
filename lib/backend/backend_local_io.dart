@@ -63,11 +63,13 @@ class LocalBackend extends Backend {
           if (r.checkOnly) ...[
             '-modules',
             'check-only',
+            // no solver runs, so options for it in the model are not used
+            '-no-warn-unused',
           ] else ...[
             '-solution',
             '1',
+            if (r.solver != null) ...['-solver', r.solver!],
           ],
-          if (r.solver != null) ...['-solver', r.solver!],
           if (aliases.isNotEmpty) ...[
             '-filealias',
             for (final a in aliases.entries) '${a.key}=${a.value}',
