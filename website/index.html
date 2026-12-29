@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CMPL – modelling language for optimization</title>
+  <meta name="description" content="CMPL is a free modelling language and system for linear, quadratic and nonlinear optimization, with the app Cmpl Studio and pyCMPL for Python.">
+  <link rel="icon" type="image/png" href="img/favicon.png">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+<div class="top">
+  <img class="bird" src="img/bird.svg" alt="">
+  <header class="bar in">
+    <a class="brand" href="index.html" data-page="index.html"><img src="img/bird.svg" alt="">CMPL</a>
+    <nav>
+      <a href="index.html#programs" data-page="index.html#programs" data-t="navPrograms">Programs</a>
+      <a href="examples.html" data-page="examples.html" data-t="navExamples">Examples</a>
+      <a href="index.html#manuals" data-page="index.html#manuals" data-t="navManuals">Manuals</a>
+      <a href="download.html" data-page="download.html" data-t="navDownloads">Downloads</a>
+    </nav>
+    <div class="langs" id="langs"></div>
+  </header>
+  <div class="hero">
+    <div class="in">
+      <div>
+        <h1 data-t="h1">Write optimization models the way you write them on paper</h1>
+        <p data-t="lead">CMPL is a free modelling language for linear, quadratic and nonlinear problems. It solves them with HiGHS and SCIP, which are included.</p>
+        <div class="buttons">
+          <a class="button main" href="download.html" data-page="download.html" data-t="download">Download</a>
+          <a class="button" href="@APP_URL@" data-t="browser">Open Cmpl Studio in the browser</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<main>
+<div class="in sheet">
+  <div class="lines">
+    <div data-t="paper">On paper</div><div data-t="incmpl">In CMPL</div>
+    <div class="m"><i>x</i><sub>1</sub>, <i>x</i><sub>2</sub> ≥ 0</div><pre class="cmpl">var:
+    x[1..2]: real[0..];</pre>
+    <div class="m">30 · <i>x</i><sub>1</sub> + 20 · <i>x</i><sub>2</sub> → max!</div><pre class="cmpl">obj:
+    profit: 30*x[1] + 20*x[2] -> max;</pre>
+    <div class="m">s.t.</div><pre class="cmpl">con:</pre>
+    <div class="m">2 · <i>x</i><sub>1</sub> + <i>x</i><sub>2</sub> ≤ 100</div><pre class="cmpl">    machine: 2*x[1] + x[2] &lt;= 100;</pre>
+    <div class="m last"><i>x</i><sub>1</sub> + <i>x</i><sub>2</sub> ≤ 80</div><pre class="cmpl last">    staff: x[1] + x[2] &lt;= 80;</pre>
+  </div>
+  <div class="answer">
+    <span data-t="solved">Solution</span>
+    <strong>x[1] = 20</strong> <strong>x[2] = 60</strong> <strong>profit = 1800</strong>
+    <span data-t="solvedText">20 units of the first and 60 units of the second product use both capacities completely.</span>
+  </div>
+</div>
+
+<section id="programs">
+  <div class="in two">
+    <div>
+      <h2>Cmpl Studio</h2>
+      <p data-t="studio1">The app for writing, solving and evaluating models, for macOS, Windows and Linux. It shows sets and parameters as tables and reads and writes Excel files, even without Excel.</p>
+      <p data-t="studio2">The same app runs in the browser. There, a server receives the model and its data and solves it. You need an API key from its operator. The files themselves are saved on your computer.</p>
+      <p><a href="download.html#studio" data-page="download.html#studio" data-t="getStudio">Download Cmpl Studio</a> · <a href="@APP_URL@" data-t="openApp">Open in the browser</a></p>
+    </div>
+    <img class="shot" src="img/studio-excel.png" width="1568" height="966" alt="Cmpl Studio: cells of an Excel file as input and output of a transport model, and the solution as a table">
+  </div>
+</section>
+<section class="tint">
+  <div class="in two">
+    <div>
+      <h2 data-t="cmplH">CMPL for the command line</h2>
+      <p data-t="cmpl1">The program behind Cmpl Studio, for the terminal and for scripts. Results can also be saved as JSON, CSV or in an Excel file.</p>
+      <p><a href="download.html#cmpl" data-page="download.html#cmpl" data-t="getCmpl">Download CMPL</a></p>
+    </div>
+    <pre>cmpl first.cmpl
+
+Objective status     OPTIMAL
+Objective value      1800 (max!)</pre>
+    <div>
+      <h2 data-t="pyH">pyCMPL for Python</h2>
+      <p data-t="py1">Pass data from Python to a CMPL model, solve it and go on working with the solution. The model stays a separate file that you can also open in Cmpl Studio.</p>
+      <p><a href="download.html#pycmpl" data-page="download.html#pycmpl" data-t="getPy">Install pyCMPL</a></p>
+    </div>
+    <pre>from pyCmpl import *
+
+m = Cmpl("first.cmpl")
+m.solve()
+print(m.solution.value)
+print(m.x[1].activity)</pre>
+  </div>
+</section>
+<section>
+  <div class="in">
+    <h2 data-t="solversH">Solvers</h2>
+    <p data-t="solvers1">CMPL picks the solver itself: HiGHS for linear models, SCIP as soon as a model is quadratic or nonlinear. You can choose another one at any time.</p>
+    <table class="solvers">
+      <tr><th><a href="https://highs.dev">HiGHS</a></th><td data-t="highs">linear and integer models</td><td data-t="inc">included</td></tr>
+      <tr><th><a href="https://www.scipopt.org">SCIP</a></th><td data-t="scip">also quadratic and nonlinear models</td><td data-t="inc">included</td></tr>
+      <tr><th><a href="https://www.gurobi.com">Gurobi</a></th><td data-t="gurobi">also quadratic and, from version 14 on, nonlinear models</td><td data-t="own">if installed on your computer</td></tr>
+      <tr><th><a href="https://www.ibm.com/products/ilog-cplex-optimization-studio">CPLEX</a></th><td data-t="cplex">also quadratic models</td><td data-t="own">if installed on your computer</td></tr>
+      <tr><th><a href="https://github.com/coin-or/Cbc">CBC</a>, <a href="https://www.gnu.org/software/glpk/">GLPK</a></th><td data-t="others">linear and integer models</td><td data-t="own">if installed on your computer</td></tr>
+    </table>
+  </div>
+</section>
+<section class="tint" id="manuals">
+  <div class="in two" style="align-items:start">
+    <div>
+      <h2 data-t="manualsH">Manuals and examples</h2>
+      <ul class="links">
+        <li><a href="cmpl-manual.html" data-t="manCmpl">CMPL manual</a></li>
+        <li><a href="pycmpl-manual.html" data-t="manPy">pyCMPL manual</a></li>
+        <li><a href="examples.html" data-page="examples.html" data-t="manEx">Examples with models and solutions</a></li>
+      </ul>
+    </div>
+    <div>
+      <h2 data-t="helpH">Source code and support</h2>
+      <ul class="links">
+        <li><a href="https://github.com/MikeSteglich/Cmpl2/tree/DevCmpl3">CMPL</a>, <a href="https://github.com/MikeSteglich/pyCmpl/tree/devCmpl3">pyCMPL</a> (GPL 3)</li>
+        <li><a href="https://github.com/MikeSteglich/CmplIde">Cmpl Studio</a>, <a href="https://github.com/MikeSteglich/CmplServer">CmplServer</a> (AGPL 3)</li>
+        <li><a href="https://github.com/MikeSteglich/Cmpl2/issues" data-t="issues">Report a problem or ask a question</a></li>
+      </ul>
+    </div>
+  </div>
+</section>
+</main>
+<footer>
+  <div class="in">
+    <p data-t="by">CMPL is free software by Thomas Schleiff and Mike Steglich.</p>
+    <p id="legal"></p>
+  </div>
+</footer>
+<script>
+const texts = { en: {}, de: {
+  pageTitle: 'CMPL – Modellierungssprache für Optimierung',
+  h1: 'Optimierungsmodelle schreiben wie auf dem Papier',
+  lead: 'CMPL ist eine freie Modellierungssprache für lineare, quadratische und nichtlineare Probleme. Gelöst werden sie mit HiGHS und SCIP, beide sind enthalten.',
+  download: 'Herunterladen', browser: 'Cmpl Studio im Browser öffnen',
+  paper: 'Auf dem Papier', incmpl: 'In CMPL', solved: 'Lösung',
+  solvedText: '20 Einheiten des ersten und 60 des zweiten Produkts nutzen beide Kapazitäten vollständig aus.',
+  studio1: 'Die App zum Schreiben, Lösen und Auswerten von Modellen, für macOS, Windows und Linux. Sie zeigt Mengen und Parameter als Tabellen und liest und schreibt Excel-Dateien, auch ohne Excel.',
+  studio2: 'Dieselbe App läuft im Browser. Dort erhält ein Server Modell und Daten und rechnet. Sie brauchen dafür einen API-Key vom Betreiber. Gespeichert werden Ihre Dateien auf Ihrem Computer.',
+  getStudio: 'Cmpl Studio herunterladen', openApp: 'Im Browser öffnen',
+  cmplH: 'CMPL für die Kommandozeile',
+  cmpl1: 'Das Programm hinter Cmpl Studio, für das Terminal und für Skripte. Ergebnisse lassen sich auch als JSON, CSV oder in einer Excel-Datei speichern.',
+  getCmpl: 'CMPL herunterladen',
+  pyH: 'pyCMPL für Python',
+  py1: 'Daten aus Python an ein CMPL-Modell übergeben, lösen und mit der Lösung weiterarbeiten. Das Modell bleibt eine eigene Datei, die Sie auch in Cmpl Studio öffnen können.',
+  getPy: 'pyCMPL installieren',
+  solversH: 'Solver',
+  solvers1: 'CMPL wählt den Solver selbst: HiGHS für lineare Modelle, SCIP, sobald ein Modell quadratisch oder nichtlinear ist. Sie können jederzeit einen anderen vorgeben.',
+  highs: 'lineare und ganzzahlige Modelle', scip: 'auch quadratische und nichtlineare Modelle',
+  gurobi: 'auch quadratische und ab Version 14 nichtlineare Modelle', cplex: 'auch quadratische Modelle', others: 'lineare und ganzzahlige Modelle',
+  inc: 'enthalten', own: 'wenn auf Ihrem Computer installiert',
+  manualsH: 'Handbücher und Beispiele', manCmpl: 'Handbuch zu CMPL (englisch)', manPy: 'Handbuch zu pyCMPL (englisch)',
+  manEx: 'Beispiele mit Modellen und Lösungen',
+  helpH: 'Quellcode und Hilfe', issues: 'Fehler melden oder Frage stellen',
+} };
+</script>
+<script src="site.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+# demand falls exponentially with the price
+par:
+    P := set("Basic", "Comfort", "Premium");
+    A[P] := (1000, 800, 500);      # saturation quantity
+    b[P] := (0.10, 0.05, 0.02);    # price sensitivity
+    k[P] := (10, 20, 40);          # variable costs per unit
+    h[P] := (1, 2, 4);             # hours per unit
+
+var:
+    p[P]: real[0..300];            # prices
+    x[P]: real[0..1000];           # quantities
+
+obj:
+    profit: sum{ i in P: (p[i] - k[i]) * x[i] } -> max;
+
+con:
+    { i in P: demand[i]: x[i] = A[i] * exp(-b[i] * p[i]); }
+    hours: sum{ i in P: h[i] * x[i] } <= 600;

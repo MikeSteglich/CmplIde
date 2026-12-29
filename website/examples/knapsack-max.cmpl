@@ -1,0 +1,10 @@
+%data knapsack-data.cdat
+#show only activities unequal to zero in the solution
+%display nonZeros
+
+var:
+    x[boxes] : binary;
+obj:
+    sales: p^T * x ->max;
+con:
+    weight: w^T * x <= maxWeight;

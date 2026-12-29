@@ -1,0 +1,26 @@
+par:
+    # prices and costs per unit of the three products
+    price := (500, 600, 450);
+    costs := (425, 520, 400);
+
+    # upper bounds of the products
+    xMax := (250, 240, 250);
+
+    # profit contribution per unit
+    c := price - costs;
+
+    # machine hours required per unit
+    a := ((8, 15, 12), (15, 10, 8));
+
+    # available machine hours
+    b := (1000, 1000);
+
+var:
+    x[defset(price)]: integer;
+
+obj:
+    profit: c^T * x -> max;
+
+con:
+    res: a * x <= b;
+    x <= xMax;

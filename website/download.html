@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Downloads – CMPL</title>
+  <meta name="description" content="Download Cmpl Studio, CMPL and pyCMPL for macOS, Windows and Linux.">
+  <link rel="icon" type="image/png" href="img/favicon.png">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+<div class="top">
+  <header class="bar in">
+    <a class="brand" href="index.html" data-page="index.html"><img src="img/bird.svg" alt="">CMPL</a>
+    <nav>
+      <a href="index.html#programs" data-page="index.html#programs" data-t="navPrograms">Programs</a>
+      <a href="examples.html" data-page="examples.html" data-t="navExamples">Examples</a>
+      <a href="index.html#manuals" data-page="index.html#manuals" data-t="navManuals">Manuals</a>
+      <a href="download.html" data-page="download.html" data-t="navDownloads" aria-current="page">Downloads</a>
+    </nav>
+    <div class="langs" id="langs"></div>
+  </header>
+  <div class="in title">
+    <h1 data-t="title">Downloads</h1>
+    <p data-t="intro">Three free programs for optimization models in the language CMPL. Each package already contains CMPL with the solvers HiGHS and SCIP, so one of them is enough.</p>
+  </div>
+</div>
+<!-- The files of Cmpl Studio and CMPL have no version in
+     their names, so these links always lead to the latest release. The wheels of pyCMPL need it: change it here with
+     each release of pyCMPL. pip reads the links of this page (find-links), so they have to stay in the HTML. See "Releases" in README.md. -->
+<main class="in">
+<section class="product" id="studio">
+    <h2>Cmpl Studio</h2>
+    <p data-t="studio">The app for writing, solving and evaluating models, with tables for data and Excel files.</p>
+    <ul class="files">
+      <li><a href="https://github.com/MikeSteglich/CmplIde/releases/latest/download/CmplStudio-macos-arm64.dmg">macOS<small data-t="arm">Apple silicon (M1 or later)</small></a></li>
+      <li><a href="https://github.com/MikeSteglich/CmplIde/releases/latest/download/CmplStudio-macos-x86_64.dmg">macOS<small data-t="intel">Intel</small></a></li>
+      <li><a href="https://github.com/MikeSteglich/CmplIde/releases/latest/download/CmplStudio-windows-x86_64.zip">Windows<small data-t="x64">64-bit (x86)</small></a></li>
+      <li><a href="https://github.com/MikeSteglich/CmplIde/releases/latest/download/CmplStudio-linux-x86_64.tar.gz">Linux<small data-t="x64">64-bit (x86)</small></a></li>
+    </ul>
+    <details>
+      <summary data-t="install">Installation</summary>
+      <ul>
+        <li data-t="studioMac">macOS 14 or later: open the file and drag Cmpl Studio to Applications.</li>
+        <li data-t="studioWin">Windows: unpack the ZIP file completely, then start “Cmpl Studio”. The program is not signed. If Windows warns, choose “More info” and “Run anyway”.</li>
+        <li data-t="studioLinux">Linux: unpack the archive and start “Cmpl Studio”. It is built on Ubuntu 22.04 and needs GTK 3.</li>
+      </ul>
+    </details>
+    <p><a href="@APP_URL@" data-t="web">Use Cmpl Studio in the browser</a> · <a href="https://github.com/MikeSteglich/CmplIde/releases" data-t="releases">All versions and changes</a> · <a href="https://github.com/MikeSteglich/CmplIde" data-t="source">Source code</a> (AGPL)</p>
+  </section>
+<section class="product" id="cmpl">
+    <h2>CMPL</h2>
+    <p data-t="cmpl">The program for the command line and for scripts, without a window of its own.</p>
+    <ul class="files">
+      <li><a href="https://github.com/MikeSteglich/Cmpl2/releases/latest/download/Cmpl-macos-arm64.zip">macOS<small data-t="arm">Apple silicon (M1 or later)</small></a></li>
+      <li><a href="https://github.com/MikeSteglich/Cmpl2/releases/latest/download/Cmpl-macos-x86_64.zip">macOS<small data-t="intel">Intel</small></a></li>
+      <li><a href="https://github.com/MikeSteglich/Cmpl2/releases/latest/download/Cmpl-windows-x86_64.zip">Windows<small data-t="x64">64-bit (x86)</small></a></li>
+      <li><a href="https://github.com/MikeSteglich/Cmpl2/releases/latest/download/Cmpl-linux-x86_64.tar.gz">Linux<small data-t="x64">64-bit (x86)</small></a></li>
+    </ul>
+    <details>
+      <summary data-t="install">Installation</summary>
+      <p data-t="cmplInstall">Unpack the archive and add its folder “bin” to the search path (PATH). Then solve a model in the terminal:</p>
+      <pre>cmpl model.cmpl</pre>
+    </details>
+    <p><a href="cmpl-manual.html" data-t="manual">Manual</a> · <a href="https://github.com/MikeSteglich/Cmpl2/releases" data-t="releases">All versions and changes</a> · <a href="https://github.com/MikeSteglich/Cmpl2/tree/DevCmpl3" data-t="source">Source code</a> (GPL)</p>
+  </section>
+<section class="product" id="pycmpl">
+    <h2>pyCMPL</h2>
+    <p data-t="py">CMPL for Python. Install it with pip, which chooses the right file for your system:</p>
+    <pre>pip install pyCmpl --no-index --find-links @SITE_URL@/download.html</pre>
+    <details>
+      <summary data-t="wheels">Single files</summary>
+      <ul>
+        <li><a href="https://github.com/MikeSteglich/pyCmpl/releases/download/v4.0.0/pycmpl-4.0.0-py3-none-macosx_14_0_arm64.whl">macOS (Apple M1+)</a></li>
+        <li><a href="https://github.com/MikeSteglich/pyCmpl/releases/download/v4.0.0/pycmpl-4.0.0-py3-none-macosx_14_0_x86_64.whl">macOS (Intel)</a></li>
+        <li><a href="https://github.com/MikeSteglich/pyCmpl/releases/download/v4.0.0/pycmpl-4.0.0-py3-none-win_amd64.whl">Windows</a></li>
+        <li><a href="https://github.com/MikeSteglich/pyCmpl/releases/download/v4.0.0/pycmpl-4.0.0-py3-none-manylinux_2_35_x86_64.whl">Linux</a></li>
+      </ul>
+    </details>
+    <p><a href="pycmpl-manual.html" data-t="manual">Manual</a> · <a href="https://github.com/MikeSteglich/pyCmpl/releases" data-t="releases">All versions and changes</a> · <a href="https://github.com/MikeSteglich/pyCmpl/tree/devCmpl3" data-t="source">Source code</a> (GPL)</p>
+  </section>
+<section class="small">
+  <p data-t="github">The files are stored at GitHub. When you download one, your browser connects to GitHub.</p>
+  <p><span data-t="older">The previous version CMPL 2 is available at</span> <a href="https://github.com/coin-or/Cmpl">github.com/coin-or/Cmpl</a></p>
+</section>
+</main>
+<footer>
+  <div class="in">
+    <p data-t="by">CMPL is free software by Thomas Schleiff and Mike Steglich.</p>
+    <p id="legal"></p>
+  </div>
+</footer>
+<script>
+const texts = { en: {}, de: {
+  pageTitle: 'Downloads – CMPL',
+    older: 'Die Vorgängerversion CMPL 2 gibt es unter',
+    intro: 'Drei freie Programme für Optimierungsmodelle in der Sprache CMPL. In jedem Paket steckt CMPL mit den Solvern HiGHS und SCIP schon drin, eines davon genügt also.',
+    studio: 'Die App zum Schreiben, Lösen und Auswerten von Modellen, mit Tabellen für Daten und Excel-Dateien.',
+    arm: 'Apple-Chip (ab M1)', intel: 'Intel', x64: '64 Bit (x86)', install: 'Installation',
+    studioMac: 'macOS ab Version 14: Datei öffnen und Cmpl Studio in den Ordner „Programme“ ziehen.',
+    studioWin: 'Windows: ZIP-Datei vollständig entpacken, dann „Cmpl Studio“ starten. Das Programm ist nicht signiert. Falls Windows warnt, „Weitere Informationen“ und „Trotzdem ausführen“ wählen.',
+    studioLinux: 'Linux: Archiv entpacken und „Cmpl Studio“ starten. Gebaut ist es unter Ubuntu 22.04, benötigt wird GTK 3.',
+    web: 'Cmpl Studio im Browser benutzen', releases: 'Alle Versionen und Änderungen', source: 'Quellcode', manual: 'Handbuch (englisch)',
+    cmpl: 'Das Programm für die Kommandozeile und für Skripte, ohne eigenes Fenster.',
+    cmplInstall: 'Archiv entpacken und den Ordner „bin“ darin in den Suchpfad (PATH) aufnehmen. Danach im Terminal ein Modell lösen:',
+    py: 'CMPL für Python. Die Installation erledigt pip und wählt dabei die passende Datei für Ihr System:',
+    wheels: 'Einzelne Dateien',
+    github: 'Die Dateien liegen bei GitHub. Beim Herunterladen verbindet sich Ihr Browser mit GitHub.',
+} };
+</script>
+<script src="site.js"></script>
+</body>
+</html>
