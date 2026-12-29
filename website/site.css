@@ -94,7 +94,7 @@ footer { background: var(--deep); color: #fff; padding-block: 34px; }
 footer a { color: #fff; }
 footer .in { display: flex; flex-wrap: wrap; gap: 8px 40px; justify-content: space-between; }
 footer p { margin: 0; }
-@media (max-width: 760px) {
+@media (max-width: 640px) {
   body { font-size: 16px; }
   .hero .in { grid-template-columns: minmax(0, 1fr); min-height: 0; padding-block: 190px 112px; }
   .bird { width: 200px; right: 24px; top: 96px; }
