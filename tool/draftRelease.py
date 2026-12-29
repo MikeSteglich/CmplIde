@@ -6,7 +6,7 @@ people who may write to the repository; it is published by hand on its page.
     tool/draftRelease.py cmpl   --run 123456789 --tag v3.0.0 --notes notes.md --commit <commit of Cmpl2>
     tool/draftRelease.py pycmpl --run 123456789 --tag v4.0.0 --notes notes.md --commit <commit of pyCmpl>
 
---check only checks whether the run has all files. The files of each product are the links in web/download.html, so
+--check only checks whether the run has all files. The files of each product are the links in website/download.html, so
 the page and the releases cannot differ. Needs the program gh, signed in with write access to the repository."""
 
 import argparse
@@ -21,7 +21,7 @@ from pathlib import Path
 
 OWNER = "MikeSteglich"
 PRODUCTS = {"studio": ("CmplIde", "Cmpl Studio"), "cmpl": ("Cmpl2", "CMPL"), "pycmpl": ("pyCmpl", "pyCMPL")}
-PAGE = Path(__file__).resolve().parent.parent / "web" / "download.html"
+PAGE = Path(__file__).resolve().parent.parent / "website" / "download.html"
 
 
 def api(*args, out=None):

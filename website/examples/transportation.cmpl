@@ -1,0 +1,12 @@
+%data transportation.cdat
+%display nonZeros
+
+var:
+    x[plants,centres]: integer;
+
+obj:
+    costs: sum{i in plants, j in centres : c[i,j] * x[i,j] } ->min;
+
+con:
+    supplies {i in plants  : sum{j in centres: x[i,j]} = s[i]; }
+    demands  {j in centres : sum{i in plants : x[i,j]} =  d[j]; }

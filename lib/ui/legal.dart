@@ -1,5 +1,5 @@
-/// Links of the web version to the downloads (web/download.html), to the source code and to the legal notice and
-/// privacy policy of the operator. The last two are not part of the app, but of the server (legal/README.md).
+/// Links of the web version to the source code and to the legal notice and privacy policy of the operator. The pages
+/// are not part of the app, but of the server (legal/README.md).
 library;
 
 import 'package:flutter/material.dart';
@@ -40,9 +40,7 @@ class _LegalBarState extends State<LegalBar> {
     'impressum_en.html',
     'datenschutz.html',
     'datenschutz_en.html',
-    _downloads,
   ];
-  static const _downloads = 'download.html';
   Set<String> _pages = const {};
 
   @override
@@ -88,8 +86,6 @@ class _LegalBarState extends State<LegalBar> {
   Widget build(BuildContext context) {
     final s = widget.strings;
     final links = [
-      if (_pages.contains(_downloads))
-        (s('legal.downloads'), '$_downloads?lang=${s.language}'),
       if (_page('impressum') case final url?) (s('legal.imprint'), url),
       if (_page('datenschutz') case final url?) (s('legal.privacy'), url),
       (s('legal.source'), sourceCode),

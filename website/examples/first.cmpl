@@ -1,0 +1,9 @@
+var:
+    x[1..2]: real[0..];
+
+obj:
+    profit: 30*x[1] + 20*x[2] -> max;
+
+con:
+    machine: 2*x[1] + x[2] <= 100;
+    staff:     x[1] + x[2] <= 80;

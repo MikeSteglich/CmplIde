@@ -51,31 +51,6 @@ void main() {
       'impressum.html',
       'datenschutz_en.html',
     ]);
-    expect(await links('fr', {'download.html', ...german}), [
-      'download.html',
-      ...german,
-    ]);
-  });
-
-  test('downloads: all languages have all texts', () {
-    final page = File('web/download.html').readAsStringSync();
-    final keys = {
-      for (final m in RegExp('data-t="([^"]+)"').allMatches(page)) m[1]!,
-      'imprint',
-      'privacy',
-    };
-    // the rest of the texts is English in the page itself
-    for (final l in ['de', 'fr', 'it', 'es']) {
-      final texts = RegExp(
-        '\n  $l: \\{(.*?)\n  \\}',
-        dotAll: true,
-      ).firstMatch(page)![1]!;
-      final found = {
-        for (final m in RegExp(r"(\w+): '").allMatches(texts)) m[1]!,
-      };
-      // "Downloads" is the same in German
-      expect({...found, 'title'}, keys, reason: l);
-    }
   });
 
   test('templates', () {
