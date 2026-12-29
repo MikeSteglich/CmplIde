@@ -524,6 +524,7 @@ void main() {
       expect(find.text('github.com/MikeSteglich/$url'), findsOneWidget);
     }
     expect(find.textContaining('Coliop'), findsNothing);
+    expect(find.text('Claude (Anthropic)'), findsNWidgets(2));
     await shot(t, 'about');
     await finish(t);
   });

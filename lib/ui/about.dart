@@ -113,7 +113,10 @@ Future<void> showAbout(BuildContext context, AppState state) async {
               ),
               ...part(
                 'CmplServer',
-                [(s('about.author'), 'Mike Steglich')],
+                [
+                  (s('about.author'), 'Mike Steglich'),
+                  (s('about.coAuthor'), 'Claude (Anthropic)'),
+                ],
                 'AGPL-3.0-or-later',
                 '$_github/CmplServer',
               ),
