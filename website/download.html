@@ -22,7 +22,7 @@
   </header>
   <div class="in title">
     <h1 data-t="title">Downloads</h1>
-    <p data-t="intro">Three free programs for optimization models in the language CMPL. Each package already contains CMPL with the solvers HiGHS and SCIP, so one of them is enough.</p>
+    <p data-t="intro">Three free programs for optimization models in the language CMPL. Each package already contains CMPL with the solvers HiGHS and SCIP, so one of them is enough. On a Mac, macOS 14 or later is needed.</p>
   </div>
 </div>
 <!-- The files of Cmpl Studio and CMPL have no version in
@@ -41,7 +41,7 @@
     <details>
       <summary data-t="install">Installation</summary>
       <ul>
-        <li data-t="studioMac">macOS 14 or later: open the file and drag Cmpl Studio to Applications.</li>
+        <li data-t="studioMac">macOS: open the file and drag Cmpl Studio to Applications.</li>
         <li data-t="studioWin">Windows: unpack the ZIP file completely, then start “Cmpl Studio”. The program is not signed. If Windows warns, choose “More info” and “Run anyway”.</li>
         <li data-t="studioLinux">Linux: unpack the archive and start “Cmpl Studio”. It is built on Ubuntu 22.04 and needs GTK 3.</li>
       </ul>
@@ -59,8 +59,10 @@
     </ul>
     <details>
       <summary data-t="install">Installation</summary>
-      <p data-t="cmplInstall">Unpack the archive and add its folder “bin” to the search path (PATH). Then solve a model in the terminal:</p>
+      <p data-t="cmplInstall">Unpack the archive and add the folder “Cmpl” to the search path (PATH). Then solve a model in the terminal:</p>
       <pre>cmpl model.cmpl</pre>
+      <p data-t="cmplLink">On macOS and Linux, a link does the same as the search path, here for a folder “Cmpl” in the home folder:</p>
+      <pre>sudo ln -s ~/Cmpl/cmpl /usr/local/bin/cmpl</pre>
     </details>
     <p><a href="cmpl-manual.html" data-t="manual">Manual</a> · <a href="https://github.com/MikeSteglich/Cmpl2/releases" data-t="releases">All versions and changes</a> · <a href="https://github.com/MikeSteglich/Cmpl2/tree/DevCmpl3" data-t="source">Source code</a> (GPL)</p>
   </section>
@@ -74,7 +76,7 @@
         <li><a href="https://github.com/MikeSteglich/pyCmpl/releases/download/v4.0.0/pycmpl-4.0.0-py3-none-macosx_14_0_arm64.whl">macOS (Apple M1+)</a></li>
         <li><a href="https://github.com/MikeSteglich/pyCmpl/releases/download/v4.0.0/pycmpl-4.0.0-py3-none-macosx_14_0_x86_64.whl">macOS (Intel)</a></li>
         <li><a href="https://github.com/MikeSteglich/pyCmpl/releases/download/v4.0.0/pycmpl-4.0.0-py3-none-win_amd64.whl">Windows</a></li>
-        <li><a href="https://github.com/MikeSteglich/pyCmpl/releases/download/v4.0.0/pycmpl-4.0.0-py3-none-manylinux_2_35_x86_64.whl">Linux</a></li>
+        <li><a href="https://github.com/MikeSteglich/pyCmpl/releases/download/v4.0.0/pycmpl-4.0.0-py3-none-manylinux_2_34_x86_64.whl">Linux</a></li>
       </ul>
     </details>
     <p><a href="pycmpl-manual.html" data-t="manual">Manual</a> · <a href="https://github.com/MikeSteglich/pyCmpl/releases" data-t="releases">All versions and changes</a> · <a href="https://github.com/MikeSteglich/pyCmpl/tree/devCmpl3" data-t="source">Source code</a> (GPL)</p>
@@ -94,15 +96,16 @@
 const texts = { en: {}, de: {
   pageTitle: 'Downloads – CMPL',
     older: 'Die Vorgängerversion CMPL 2 gibt es unter',
-    intro: 'Drei freie Programme für Optimierungsmodelle in der Sprache CMPL. In jedem Paket steckt CMPL mit den Solvern HiGHS und SCIP schon drin, eines davon genügt also.',
+    intro: 'Drei freie Programme für Optimierungsmodelle in der Sprache CMPL. In jedem Paket steckt CMPL mit den Solvern HiGHS und SCIP schon drin, eines davon genügt also. Auf dem Mac ist macOS 14 oder neuer nötig.',
     studio: 'Die App zum Schreiben, Lösen und Auswerten von Modellen, mit Tabellen für Daten und Excel-Dateien.',
     arm: 'Apple-Chip (ab M1)', intel: 'Intel', x64: '64 Bit (x86)', install: 'Installation',
-    studioMac: 'macOS ab Version 14: Datei öffnen und Cmpl Studio in den Ordner „Programme“ ziehen.',
+    studioMac: 'macOS: Datei öffnen und Cmpl Studio in den Ordner „Programme“ ziehen.',
     studioWin: 'Windows: ZIP-Datei vollständig entpacken, dann „Cmpl Studio“ starten. Das Programm ist nicht signiert. Falls Windows warnt, „Weitere Informationen“ und „Trotzdem ausführen“ wählen.',
     studioLinux: 'Linux: Archiv entpacken und „Cmpl Studio“ starten. Gebaut ist es unter Ubuntu 22.04, benötigt wird GTK 3.',
     web: 'Cmpl Studio im Browser benutzen', releases: 'Alle Versionen und Änderungen', source: 'Quellcode', manual: 'Handbuch (englisch)',
     cmpl: 'Das Programm für die Kommandozeile und für Skripte, ohne eigenes Fenster.',
-    cmplInstall: 'Archiv entpacken und den Ordner „bin“ darin in den Suchpfad (PATH) aufnehmen. Danach im Terminal ein Modell lösen:',
+    cmplInstall: 'Archiv entpacken und den Ordner „Cmpl“ in den Suchpfad (PATH) aufnehmen. Danach im Terminal ein Modell lösen:',
+    cmplLink: 'Unter macOS und Linux geht statt des Suchpfads auch ein Link, hier für einen Ordner „Cmpl“ im Benutzerordner:',
     py: 'CMPL für Python. Die Installation erledigt pip und wählt dabei die passende Datei für Ihr System:',
     wheels: 'Einzelne Dateien',
     github: 'Die Dateien liegen bei GitHub. Beim Herunterladen verbindet sich Ihr Browser mit GitHub.',
