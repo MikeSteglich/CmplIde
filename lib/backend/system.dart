@@ -3,9 +3,12 @@ library;
 
 import 'system_stub.dart' if (dart.library.io) 'system_io.dart' as impl;
 
+/// manuals, made from doc/manual of Cmpl2 and pyCmpl
+const cmplManual = 'cmpl-manual.html', pyCmplManual = 'pycmpl-manual.html';
+
 abstract class SystemActions {
-  /// manual of CMPL in the browser, false if there is none
-  Future<bool> openManual();
+  /// opens a manual of the CMPL runtime (doc/[name]) in the browser, false if there is none
+  Future<bool> openManual(String name);
 
   /// shell with the CMPL runtime in the path, null if there is none
   Future<void> Function()? get openShell;

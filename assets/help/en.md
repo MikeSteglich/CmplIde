@@ -40,6 +40,23 @@ It consists of variables (`var`), an objective function (`obj`) and constraints 
 | `.xlsx` | Excel file |
 | `.cmplz` | CMPL bundle |
 
+# web | Cmpl Studio in the browser
+
+The web version works like the application. These points are different:
+
+- **Computing:** The model is always solved on the CMPL server from which the page comes, with HiGHS or SCIP. At first, the page asks for your API key and stores it in this browser.
+- **Your files** stay on your computer. Only the model and its data are sent to the server, never Excel files.
+- **Opening:** A page cannot find the other files of a model by itself. Open a CMPL bundle or the whole folder, or drag the files into the window.
+- **Keys:** The browser keeps some keys for itself. All functions are also in the menu.
+
+## Saving
+
+| Chrome, Edge | "Save" writes into the opened file, bundle or folder |
+| Safari, Firefox, iPad | "Save" downloads the changed file or the whole bundle |
+
+- **In Safari and Firefox**, a CMPL bundle is the easiest way: each time you save, you get one file with everything. The most recent download is the current version.
+- **Copy in the browser:** All browsers also keep the files in their own storage. If you delete the data of the website, this copy is lost.
+
 # solve | Solving and results
 
 - **Solve (F5)** uses the model as it is in the window, even if it is not saved yet.
@@ -239,7 +256,7 @@ You choose another solver at the top next to "Solve" or in the model. The choice
 | `%opt highs mip_rel_gap=0.01` | stop when the solution is within 1 % of the optimum |
 | `%display nonZeros` | show only values not equal to 0 |
 
-- **More solvers:** You set up CBC, GLPK, CPLEX and Gurobi in the settings if they are installed on the computer.
+- **More solvers:** You set up CBC, GLPK, CPLEX and Gurobi in the settings if they are installed on the computer. This is not possible in the web version.
 - **CMPL server:** In the settings, you can choose that a server computes. For that you need its address and an API key. The web version always computes on the server.
 
 # errors | Frequent errors

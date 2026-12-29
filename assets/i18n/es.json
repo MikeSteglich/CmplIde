@@ -23,6 +23,7 @@
  "help.search": "Buscar en la ayuda",
  "help.none": "Ningún tema contiene este texto.",
  "manual": "Manual de CMPL",
+ "manual.py": "Manual de pyCMPL",
  "manual.missing": "No se ha encontrado el manual.",
  "window.new": "Nueva ventana",
  "welcome": "Abra un modelo o una carpeta con modelos, o cree un modelo nuevo.",

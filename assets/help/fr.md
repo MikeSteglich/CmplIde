@@ -40,6 +40,23 @@ Il se compose de variables (`var`), d’une fonction objectif (`obj`) et de cont
 | `.xlsx` | Fichier Excel |
 | `.cmplz` | Paquet CMPL |
 
+# web | Cmpl Studio dans le navigateur
+
+La version web fonctionne comme l’application. Ces points sont différents :
+
+- **Calcul :** Le modèle est toujours résolu sur le serveur CMPL d’où vient la page, avec HiGHS ou SCIP. La première fois, la page demande votre clé API et l’enregistre dans ce navigateur.
+- **Vos fichiers** restent sur votre ordinateur. Seuls le modèle et ses données sont envoyés au serveur, jamais les fichiers Excel.
+- **Ouverture :** Une page ne peut pas trouver elle-même les autres fichiers d’un modèle. Ouvrez un paquet CMPL ou le dossier entier, ou faites glisser les fichiers dans la fenêtre.
+- **Touches :** Le navigateur garde certaines touches pour lui. Toutes les fonctions se trouvent aussi dans le menu.
+
+## Enregistrement
+
+| Chrome, Edge | « Enregistrer » écrit dans le fichier, le paquet ou le dossier ouvert |
+| Safari, Firefox, iPad | « Enregistrer » télécharge le fichier modifié ou le paquet entier |
+
+- **Dans Safari et Firefox**, un paquet CMPL est le plus simple : à chaque enregistrement, vous obtenez un seul fichier avec tout le contenu. Le téléchargement le plus récent est la version actuelle.
+- **Copie dans le navigateur :** Tous les navigateurs conservent aussi les fichiers dans leur propre stockage. Si vous supprimez les données du site, cette copie est perdue.
+
 # solve | Résolution et résultats
 
 - **Résoudre (F5)** utilise le modèle tel qu’il est dans la fenêtre, même s’il n’est pas encore enregistré.
@@ -239,7 +256,7 @@ Vous choisissez un autre solveur en haut, à côté de « Résoudre », ou dans
 | `%opt highs mip_rel_gap=0.01` | s’arrêter quand la solution est à 1 % au plus de l’optimum |
 | `%display nonZeros` | n’afficher que les valeurs différentes de 0 |
 
-- **Autres solveurs :** Vous configurez CBC, GLPK, CPLEX et Gurobi dans les paramètres s’ils sont installés sur l’ordinateur.
+- **Autres solveurs :** Vous configurez CBC, GLPK, CPLEX et Gurobi dans les paramètres s’ils sont installés sur l’ordinateur. Ce n’est pas possible dans la version web.
 - **Serveur CMPL :** Dans les paramètres, vous pouvez choisir de calculer sur un serveur. Il vous faut pour cela son adresse et une clé API. La version web calcule toujours sur le serveur.
 
 # errors | Erreurs fréquentes

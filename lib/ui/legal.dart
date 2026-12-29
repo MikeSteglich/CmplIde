@@ -12,6 +12,16 @@ import 'theme.dart';
 /// source code of the free software (AGPL)
 const sourceCode = 'https://github.com/MikeSteglich/CmplIde';
 
+/// whether the server has this page beside the web version
+Future<bool> pageExists(String name) async {
+  try {
+    final r = await http.head(Uri.base.resolve(name));
+    return r.statusCode == 200;
+  } on Exception {
+    return false;
+  }
+}
+
 /// line at the bottom of the window
 class LegalBar extends StatefulWidget {
   final Strings strings;

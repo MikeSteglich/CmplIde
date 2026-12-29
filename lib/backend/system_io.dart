@@ -24,27 +24,35 @@ class LocalSystem implements SystemActions {
   }
 
   @override
-  Future<bool> openManual() async {
-    final m = _program('manual');
-    if (m == null) return false;
+  Future<bool> openManual(String name) async {
+    if (home == null) return false;
+    final file = p.normalize(p.absolute(p.join(home!, 'doc', name)));
+    if (!File(file).existsSync()) return false;
+    final (program, args) = openCommand(Platform.operatingSystem, file);
     try {
-      await Process.start(m, const [], mode: ProcessStartMode.detached);
+      await Process.start(program, args, mode: ProcessStartMode.detached);
       return true;
     } on ProcessException {
       return false;
     }
   }
 
+  /// starts the program of the system for a file
+  static (String, List<String>) openCommand(String system, String file) =>
+      switch (system) {
+        'macos' => ('open', [file]),
+        'windows' => ('rundll32', ['url.dll,FileProtocolHandler', file]),
+        _ => ('xdg-open', [file]),
+      };
+
   @override
   Future<void> Function()? get openShell {
     final shell = _program('cmplShell');
     if (shell == null) return null;
     return () async {
-      final (program, args) = Platform.isMacOS
-          ? ('open', [shell])
-          : Platform.isWindows
-          ? ('rundll32', ['url.dll,FileProtocolHandler', shell])
-          : (shell, const <String>[]);
+      final (program, args) = Platform.isLinux
+          ? (shell, const <String>[])
+          : openCommand(Platform.operatingSystem, shell);
       await Process.start(program, args, mode: ProcessStartMode.detached);
     };
   }
