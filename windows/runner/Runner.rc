@@ -93,7 +93,7 @@ BEGIN
             VALUE "FileDescription", "Cmpl Studio" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "cmpl_ide" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 org.coliop. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Mike Steglich. Licensed under the AGPL-3.0-or-later." "\0"
             VALUE "OriginalFilename", "Cmpl Studio.exe" "\0"
             VALUE "ProductName", "Cmpl Studio" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
