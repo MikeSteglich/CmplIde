@@ -19,6 +19,7 @@ Cmpl Studio is part of the CMPL distribution, which is built by `Cmpl2/dist/buil
 - **Nonlinear models** with SCIP, if it is part of the CMPL runtime, or with Gurobi from version 14 on.
 - **More solvers** installed on the computer (CBC, GLPK, CPLEX, Gurobi): found, chosen and tested in the settings, their paths are in `~/.cmpl3/solvers`.
 - **Results:** objective and statistics, solution as table, list of variables and constraints, messages with a jump to the line, live output of cmpl and the solver.
+- **Short help** (F1): twelve topics with search, shown for the word of CMPL at the cursor or the kind of the current file. The desktop app also opens the manual of CMPL.
 - German, English, French, Italian and Spanish. The language of the system is chosen at the first start; XlsData shows and reads formulas, numbers and error values as Excel does in the chosen language.
 
 `.xlsm` files and creating new Excel files are not supported. The window shows fonts, colours, borders, number formats, alignment, column widths, row heights and merged cells of a workbook, but no charts, pictures, conditional formatting or table styles; they stay in the file.
@@ -33,6 +34,7 @@ Cmpl Studio is part of the CMPL distribution, which is built by `Cmpl2/dist/buil
 | `native` | build of the C++ library for XlsData (cell ranges, CmplData, cells of the solution) and for writing `.xlsx` files with OpenXLSX. Its source is part of cmpl, `src/XlsData` in Cmpl2, and is fetched at a fixed commit |
 | `lib/ui` | user interface |
 | `assets/i18n` | texts, one file per language. A new language also needs an entry in `lib/i18n/strings.dart` and the names of the Excel functions in `lib/xls`; `test/i18n_test.dart` checks that the files are complete |
+| `assets/help` | short help, one file per language with the same topics in the same order; the format is described in `lib/model/help_text.dart`, `test/help_test.dart` compares the languages and solves the models |
 | `assets/icon` | app icon: sources (SVG) and the picture shown in the app |
 
 ## Running CMPL

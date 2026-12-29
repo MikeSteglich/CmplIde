@@ -548,7 +548,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byTooltip('Öffnen'), findsOneWidget);
     await shot(t, 'toolbar-narrow');
-    for (final width in [640.0, 999.0, 1000.0, 1100.0]) {
+    for (final width in [640.0, 700.0, 1039.0, 1040.0, 1100.0]) {
       t.view.physicalSize = Size(width, 700);
       await t.pumpAndSettle();
       expect(t.takeException(), isNull, reason: 'width $width');

@@ -24,12 +24,14 @@ import '../backend/system.dart';
 import '../document.dart';
 import '../i18n/strings.dart';
 import '../model/cmpl_model.dart';
+import '../model/help_text.dart';
 import '../xls/new_book.dart';
 import '../xls/xlsdata.dart';
 import 'about.dart';
 import 'data_view.dart';
 import 'dialogs.dart';
 import 'editor_view.dart';
+import 'help.dart';
 import 'print.dart';
 import 'legal.dart';
 import 'results_panel.dart';
@@ -1495,6 +1497,39 @@ class MainScreenState extends State<MainScreen> {
     if (!ok && mounted) showNote(context, s('manual.missing'));
   }
 
+  bool _helpOpen = false;
+
+  /// short help with the topic for the word at the cursor or for the kind of the current file
+  Future<void> _openHelp() async {
+    if (_helpOpen) return;
+    _helpOpen = true;
+    try {
+      final d = state.currentBook == null ? state.current : null;
+      String? topic;
+      if (state.currentBook != null || d?.kind == FileKind.xls) {
+        topic = 'excel';
+      } else if (d?.kind == FileKind.data) {
+        topic = 'cdat';
+      } else if (d != null) {
+        final at = d.editor.selection;
+        // at the start of the text it was not placed by the user
+        if (at.extentIndex > 0 || at.extentOffset > 0) {
+          topic = helpTopicOf(
+            wordAt(d.editor.codeLines[at.extentIndex].text, at.extentOffset),
+          );
+        }
+      }
+      await showHelp(
+        context,
+        s,
+        topic: topic,
+        manual: widget.system == null ? null : () => _try(_openManual),
+      );
+    } finally {
+      _helpOpen = false;
+    }
+  }
+
   //*********** menus ************
 
   SingleActivator _key(
@@ -1691,7 +1726,14 @@ class MainScreenState extends State<MainScreen> {
       (
         s('menu.help'),
         [
-          if (system != null) [Command(s('manual'), () => _try(_openManual))],
+          [
+            Command(
+              s('help'),
+              _openHelp,
+              const SingleActivator(LogicalKeyboardKey.f1),
+            ),
+            if (system != null) Command(s('manual'), () => _try(_openManual)),
+          ],
           if (!_systemMenu)
             [Command(s('about'), () => showAbout(context, state))],
         ],
@@ -1957,13 +1999,16 @@ class MainScreenState extends State<MainScreen> {
         if (system?.openShell case final Future<void> Function() shell)
           Command('CmplShell', () => _try(shell)),
       ],
-      [Command(s('about'), () => showAbout(context, state))],
+      [
+        Command(s('help'), _openHelp),
+        Command(s('about'), () => showAbout(context, state)),
+      ],
     ];
   }
 
   Widget _bar() => LayoutBuilder(
     builder: (context, size) {
-      final compact = size.maxWidth < 1000; // icons without text
+      final compact = size.maxWidth < 1040; // icons without text
       Widget tool(IconData icon, String label, VoidCallback? f) => compact
           ? IconButton(tooltip: label, icon: Icon(icon, size: 19), onPressed: f)
           : TextButton.icon(
@@ -2009,7 +2054,7 @@ class MainScreenState extends State<MainScreen> {
             const SizedBox(width: 3),
             ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: ((size.maxWidth - (compact ? 620 : 840)) * 0.6).clamp(
+                maxWidth: ((size.maxWidth - (compact ? 660 : 880)) * 0.6).clamp(
                   50,
                   260,
                 ),
@@ -2151,10 +2196,10 @@ class MainScreenState extends State<MainScreen> {
               tooltip: s('settings'),
               icon: const Icon(Icons.settings_outlined, size: 19),
             ),
-            if (widget.system != null)
+            if (size.maxWidth >= 700) // else in the menu
               IconButton(
-                onPressed: () => _try(_openManual),
-                tooltip: s('manual'),
+                onPressed: _openHelp,
+                tooltip: s('help'),
                 icon: const Icon(Icons.help_outline, size: 19),
               ),
           ],
