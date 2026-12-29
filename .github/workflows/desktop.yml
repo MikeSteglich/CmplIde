@@ -67,7 +67,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: MikeSteglich/Cmpl2
-          ref: claude/project-thread-fucn09
+          ref: claude/cmpl-terminal-17985650514164
           path: Cmpl2
       - uses: actions/setup-python@v5
         with:
