@@ -311,6 +311,7 @@
  "outside.copy": "In den Ordner kopieren",
  "outside.ask": "Diese Dateien kommen als Kopie in den Ordner des Modells, die Originale bleiben. Die Angaben werden angepasst in: {files}",
  "bundle.bad": "{name} ist keine CMPL-Mappe, oder sie enthält kein Modell.",
+ "bundle.outside": "Die Datei wurde nicht geöffnet, weil sie etwas außerhalb ihres Ordners ablegen würde: {file}",
  "bundle.changed": "Ein anderes Programm hat die Mappe geändert. Soll sie trotzdem ersetzt werden?",
  "bundle.newer": "Die Mappe auf dem Computer wurde geändert, und in diesem Browser gibt es ungespeicherte Änderungen. Welche Fassung soll gelten?",
  "bundle.replace": "Aktuelle Datei ersetzen …",

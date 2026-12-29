@@ -320,6 +320,27 @@ void main() {
     final b = unzip(zip(a));
     expect(b.keys, ['m.cmpl', 'sub/d.cdat']);
     expect(utf8.decode(b['m.cmpl']!), 'var:');
+    for (final bad in [
+      '../x',
+      'a/../../x',
+      r'..\x',
+      '/x',
+      r'\x',
+      r'\\server\x',
+      'C:/x',
+      r'C:\x',
+      'C:x',
+      'a/C:/x',
+      'm.cmpl:x',
+    ]) {
+      expect(
+        () => unzip(zip({'m.cmpl': utf8.encode('var:'), bad: utf8.encode('')})),
+        throwsA(
+          isA<BackendException>().having((e) => e.key, 'key', 'bundle.outside'),
+        ),
+        reason: bad,
+      );
+    }
   });
 
   test('files a model lacks', () async {

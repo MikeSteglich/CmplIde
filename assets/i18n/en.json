@@ -311,6 +311,7 @@
  "outside.copy": "Copy into the folder",
  "outside.ask": "Copies of these files are put into the folder of the model, the originals stay. The names are changed in: {files}",
  "bundle.bad": "{name} is not a CMPL bundle, or there is no model in it.",
+ "bundle.outside": "The file has not been opened because it would write outside of its folder: {file}",
  "bundle.changed": "Another program has changed the bundle. Replace it all the same?",
  "bundle.newer": "The bundle on the computer has changed, and there are unsaved changes in this browser. Which version do you want to keep?",
  "bundle.replace": "Replace current file …",

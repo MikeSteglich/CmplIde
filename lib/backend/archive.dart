@@ -6,6 +6,8 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:path/path.dart' as p;
 
+import 'backend.dart';
+
 /// ending of a bundle: a model with all its files in one ZIP file
 const bundleEnding = '.cmplz';
 bool isBundle(String name) => name.toLowerCase().endsWith(bundleEnding);
@@ -16,12 +18,25 @@ Uint8List zip(Map<String, Uint8List> files) {
   return ZipEncoder().encodeBytes(a);
 }
 
-/// Files of a ZIP file, without hidden ones and without a folder around all of them.
+/// Whether a file of a ZIP file stays in the folder it is unpacked to, on every system: Windows takes C:/x and C:x for
+/// a path of its own, and a file name with : for a hidden part of another file.
+bool _isInside(String name) =>
+    !p.posix.isAbsolute(name) &&
+    !p.windows.isAbsolute(name) &&
+    !name.contains(':') &&
+    !name.split('/').contains('..');
+
+/// Files of a ZIP file, without hidden ones and without a folder around all of them. A file that would
+/// be written elsewhere makes the whole ZIP file
+/// invalid: BackendException bundle.outside.
 Map<String, Uint8List> unzip(Uint8List bytes) {
   final result = <String, Uint8List>{};
   for (final f in ZipDecoder().decodeBytes(bytes)) {
     final name = p.posix.normalize(f.name.replaceAll(r'\', '/'));
-    if (!f.isFile || p.posix.isAbsolute(name)) continue;
+    if (!f.isFile) continue;
+    if (!_isInside(name)) {
+      throw BackendException('bundle.outside', {'file': f.name});
+    }
     if (name.split('/').any((x) => x.startsWith('.') || x == '__MACOSX')) {
       continue;
     }

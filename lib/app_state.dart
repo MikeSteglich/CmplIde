@@ -327,6 +327,8 @@ class AppState extends ChangeNotifier {
     Map<String, Uint8List> list;
     try {
       list = unzip(bytes);
+    } on BackendException {
+      rethrow;
     } catch (_) {
       list = const {};
     }
