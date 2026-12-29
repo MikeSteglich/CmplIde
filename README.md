@@ -111,7 +111,7 @@ The macOS app comes as a `.dmg` to drag it to Applications. With these secrets o
 `website/download.html` is the download page of the website. It leads to the releases on GitHub: Cmpl Studio in this repository, CMPL in Cmpl2, pyCMPL in pyCmpl. The files of Cmpl Studio and CMPL have no version in their names, so the page stays valid for new versions. The wheels of pyCMPL need it: change it in the page. pip finds them there (`--find-links`).
 
 1. Build all four systems with "Desktop builds" and test the packages.
-2. `tool/draftRelease.py studio --run <number of the run> --tag v1.0.0 --notes notes.md`, likewise `cmpl` and `pycmpl` with `--commit`. It takes the files named in the download page and creates a draft, which nobody else sees.
+2. `tool/draftRelease.py studio --run <numbers of the runs> --tag v1.0.0 --notes notes.md`, likewise `cmpl` and `pycmpl` with `--commit`. It takes the systems built successfully and the files named in the download page and creates a draft, which nobody else sees.
 3. Check the draft on GitHub and publish it there, as the latest release and not as a pre-release. Only then the links of the page work.
 4. Update the website on the server if the page has changed.
 
