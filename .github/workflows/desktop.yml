@@ -67,7 +67,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: MikeSteglich/Cmpl2
-          ref: claude/project-thread-pj0twb
+          ref: DevCmpl3
           path: Cmpl2
       - uses: actions/setup-python@v5
         with:
@@ -232,46 +232,13 @@ jobs:
           if (-not ($p.CommandLine -match 'transport.cmpl')) { throw 'The model was not opened' }
           Stop-Process -Id $p.ProcessId
 
-      # unpacks the package as a user does, results as a notice beside the run (only on this branch)
-      - name: Check the package
-        run: |
-          mkdir check; cd check
-          say() { echo "$*" | tee -a ../check.txt; }
-          bad=0; need() { if [ -e "$1" ]; then say "ok: $2"; else say "MISSING: $2"; bad=1; fi; }
-          f=$(ls ../Cmpl2/dist/out/${{ matrix.file }}); say "$(basename "$f")"
-          case "$RUNNER_OS" in
-            macOS)
-              hdiutil attach -nobrowse -readonly -mountpoint "$PWD/dmg" "$f" > /dev/null
-              app="$PWD/Cmpl Studio.app"; ditto "dmg/Cmpl Studio.app" "$app"; hdiutil detach dmg > /dev/null
-              root="$app/Contents/Resources/cmpl"; sh=cmplShell
-              codesign --verify --deep --strict "$app" && say "ok: signature of the app" || { say "BAD: signature"; bad=1; }
-              say "$(codesign -dvv "$app" 2>&1 | grep -E '^(Authority=Developer ID Application|TeamIdentifier|Timestamp)' | sed 's/=.*Application:.*/=Developer ID Application/' | tr '\n' ' ')"
-              for x in "$f" "$app"; do xcrun stapler validate "$x" > /dev/null 2>&1 && say "ok: notarization ticket $(basename "$x")" || { say "BAD: ticket $(basename "$x")"; bad=1; }; done
-              spctl -a -t exec -vv "$app" 2>&1 | grep -E "accepted|rejected|source=" | while read -r l; do say "$(basename "$l")"; done
-              say "$(lipo -archs "$root/bin/cmpl")";;
-            Linux) tar xzf "$f"; root=$(ls -d "$PWD"/*/ | head -1); root=${root%/}; [ -d "$root/bin" ] || root=$(dirname "$(find "$PWD" -type d -name bin -path '*Cmpl2/bin' | head -1)"); sh=cmplShell;;
-            Windows) 7z x -y "$f" > /dev/null; root=$(dirname "$(find "$PWD" -name cmpl.exe | head -1 | xargs -d '\n' dirname)"); sh=cmplShell.bat;;
-          esac
-          need "$root/doc/cmpl-manual.html" "manual of CMPL"; need "$root/doc/pycmpl-manual.html" "manual of pyCMPL"; need "$root/bin/$sh" "terminal"
-          cp ../Cmpl2/dist/build/*/smoketest/{smoke.cmpl,shell.py} .
-          cm="$root/bin/cmpl"; say "$("$cm" -v < /dev/null | grep version)"
-          for s in highs scip; do
-            v=$("$cm" smoke.cmpl -solver $s < /dev/null | grep "Objective value" | tr -s ' '); say "$s: $v"; case "$v" in *" 11 "*) ;; *) bad=1;; esac; done
-          ROOT="$root" SH="$sh" python - <<'PY' || true
-          import os, subprocess, sys
-          win = os.name == 'nt'
-          env = {k: v for k, v in os.environ.items() if k not in ('CMPLHOME', 'PYTHONPATH', 'PYTHONDONTWRITEBYTECODE')}
-          root = subprocess.check_output(['cygpath', '-w', env['ROOT']], text=True, encoding='utf-8').strip() if win else env['ROOT']
-          sh = os.path.join(root, 'bin', env['SH'])
-          text = '%s "%s"\ncmpl smoke.cmpl -solver highs\n"%s" shell.py\nexit\n' % ('cd /d' if win else 'cd', os.getcwd(), sys.executable)
-          r = subprocess.run(['cmd', '/c', sh] if win else ['/bin/bash', sh], input=text.encode(), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-          open('out.txt', 'wb').write(r.stdout.replace(b'\r', b''))
-          PY
-          if [ "$RUNNER_OS" = macOS ]; then codesign --verify --deep --strict "$app" && say "ok: signature after the use of pyCmpl in the terminal" || { say "BAD: signature after the use of pyCmpl"; bad=1; }; fi
-          if grep -q "Objective value *11" out.txt && grep -q "^pyCmpl: .* 11" out.txt; then say "ok: cmpl and pyCmpl in the terminal"; else say "BAD: terminal: $(tail -5 out.txt)"; bad=1; fi
-          t=$(cat ../check.txt); t=${t//'%'/'%25'}; t=${t//$'\r'/}; t=${t//$'\n'/'%0A'}
-          echo "::notice title=package ${{ matrix.name }}::$t"
-          exit $bad
+      # results as a notice beside the run (only on this branch)
+      - name: Check the packages
+        env:
+          PYTHONIOENCODING: utf-8
+          PYTHONUTF8: '1'
+          NAME: ${{ matrix.name }}
+        run: python CmplIde/.github/check_packages.py Cmpl2/dist/out "$(git -C Cmpl2 rev-parse --short=7 HEAD)"
 
       # the end of the output beside the run, readable without opening the log
       - name: Show the error
