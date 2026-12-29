@@ -249,6 +249,46 @@ void main() {
     expect(state.apiKeyOf('https://b.org'), 'b-key');
   });
 
+  test('server in the output', () async {
+    Future<String> output(String url, {bool checkOnly = false}) async {
+      final server = RemoteBackend(
+        url,
+        'secret-key',
+        LocalFiles(),
+        client: MockClient(
+          (r) async => http.Response(
+            jsonEncode(switch (r.url.path.split('/').last) {
+              'info' => {
+                'cmpl': '3.0.0',
+                'resultFormats': ['json'],
+              },
+              'solve' => {'id': 'a'},
+              _ => {'status': 'finished', 'output': ''},
+            }),
+            200,
+          ),
+        ),
+      );
+      final run = await server.solve(
+        SolveRequest(
+          directory: dir.path,
+          modelName: 'm.cmpl',
+          modelText: '',
+          checkOnly: checkOnly,
+        ),
+      );
+      return (await run.output.toList()).join();
+    }
+
+    const line = 'CMPL: Solving on CMPL server';
+    expect(await output('https://a.org/v1/'), '$line https://a.org\n');
+    expect(
+      await output('http://u:pw@a.org:8008/cmpl'),
+      '$line http://a.org:8008/cmpl\n',
+    );
+    expect(await output('https://a.org', checkOnly: true), '');
+  });
+
   test('files sent', () async {
     write('data.cdat', 'old');
     write('sub/part.cmpl', '%include more.cmpl\n');
@@ -283,7 +323,12 @@ void main() {
       ),
       (200, {'status': 'finished', 'output': 'end', 'outputOffset': 23}),
     ], log).solve(request('var:'));
-    expect(await run.output.toList(), ['one\n', 'two a.xdat\n', 'end\n']);
+    expect(await run.output.toList(), [
+      'CMPL: Solving on CMPL server https://example.org\n',
+      'one\n',
+      'two a.xdat\n',
+      'end\n',
+    ]);
     final r = await run.result;
     expect(r.broken, isFalse);
     expect(r.messages!.messages, isEmpty);
@@ -552,6 +597,11 @@ void main() {
       await state.solve();
       expect((state.status, state.failure), (RunStatus.solved, null));
       expect(state.output.text, contains('HiGHS'));
+      expect(
+        state.output.text,
+        startsWith('CMPL: Solving on CMPL server http'),
+      );
+      expect(state.output.text, isNot(contains(state.apiKey)));
       state.solver = 'SCIP';
       await state.solve();
       expect(state.solutions!.solver, 'SCIP');

@@ -100,6 +100,10 @@ class RemoteBackend extends Backend {
     return json;
   }
 
+  /// address for the output, without /v1/ and without a user name and password it may contain
+  String get _shownUrl =>
+      '${url.replace(userInfo: '')}'.replaceFirst(RegExp(r'/v1/$'), '');
+
   Map<String, dynamic>? _info;
   Future<Map<String, dynamic>> info({bool fresh = false}) async =>
       _info = (fresh ? null : _info) ?? await _call('info');
@@ -166,7 +170,10 @@ class RemoteBackend extends Backend {
       }
       rethrow;
     }
-    return _RemoteRun(this, a['id'] as String);
+    return _RemoteRun(this, a['id'] as String, [
+      // the same line as cmpl writes with -onServer and -url, the output of the server does not have it
+      if (!r.checkOnly) 'CMPL: Solving on CMPL server $_shownUrl\n',
+    ]);
   }
 
   /// The server knows data files by their ending. The CmplData made from an XlsData file gets it for the way there.
@@ -212,7 +219,9 @@ class _RemoteRun implements SolveRun {
   final _result = Completer<SolveResult>();
   bool _cancelled = false;
 
-  _RemoteRun(this._server, this._id) {
+  /// [head] are lines before the output of the server
+  _RemoteRun(this._server, this._id, List<String> head) {
+    head.forEach(_output.add);
     _run();
   }
 
