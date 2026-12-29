@@ -1,6 +1,6 @@
 /// Texts of the app in the chosen language.
 ///
-/// One flat JSON file per language (assets/i18n/de.json, en.json). Placeholders {name} are replaced by the arguments;
+/// One flat JSON file per language (assets/i18n/en.json, de.json, ...). Placeholders {name} are replaced by the arguments;
 /// an argument that is itself a message key (e.g. {label}) is translated first. Missing texts come from English,
 /// at last the key itself is shown. Numbers and dates are formatted with the locale (package intl).
 library;
@@ -11,11 +11,23 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:intl/intl.dart';
 
-const supportedLanguages = ['de', 'en'];
-const localeOfLanguage = {'de': 'de_DE', 'en': 'en_GB'};
+const supportedLanguages = ['de', 'en', 'es', 'fr', 'it'];
+const localeOfLanguage = {
+  'de': 'de_DE',
+  'en': 'en_GB',
+  'es': 'es_ES',
+  'fr': 'fr_FR',
+  'it': 'it_IT',
+};
 
 /// names of the languages in their own language - for the choice of the language
-const languageNames = {'de': 'Deutsch', 'en': 'English'};
+const languageNames = {
+  'de': 'Deutsch',
+  'en': 'English',
+  'es': 'Español',
+  'fr': 'Français',
+  'it': 'Italiano',
+};
 
 String systemLanguage() {
   final l = PlatformDispatcher.instance.locale.languageCode;

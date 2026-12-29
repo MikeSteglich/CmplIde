@@ -52,7 +52,7 @@ class Workbook {
   }
 
   /// Language of input and display. The file is always English.
-  bool german = false;
+  FormulaLanguage? language;
 
   Uint8List bytes;
   final Excel _excel;
@@ -108,12 +108,10 @@ class Workbook {
   /// What the user edits.
   String content(CellKey k) {
     final f = formula(k), r = _record(k);
-    if (f != null) return '=${german ? toGerman(f) : f}';
+    if (f != null) return '=${language?.fromEnglish(f) ?? f}';
     if (r?.$1 == 'b')
-      return german
-          ? (r!.$2 == 'true' ? 'WAHR' : 'FALSCH')
-          : r!.$2.toUpperCase();
-    return german && r?.$1 == 'n' ? germanNumber(r!.$2) : r?.$2 ?? '';
+      return language?.boolean(r!.$2 == 'true') ?? r!.$2.toUpperCase();
+    return r?.$1 == 'n' ? language?.number(r!.$2) ?? r!.$2 : r?.$2 ?? '';
   }
 
   /// Value without format, numbers with a decimal point.
@@ -128,12 +126,12 @@ class Workbook {
 
   /// What the cell shows.
   String text(CellKey k) {
-    final s = _text(k);
-    if (!german) return s;
+    final s = _text(k), l = language;
+    if (l == null) return s;
     return isError(k)
-        ? localError(s)
+        ? l.error(s)
         : isNumber(k)
-        ? germanNumber(s)
+        ? l.number(s)
         : s;
   }
 
@@ -266,21 +264,21 @@ class Workbook {
         try {
           cells[k] = (
             'f',
-            normalize(german ? fromGerman(t.substring(1)) : t.substring(1)),
+            normalize(language?.toEnglish(t.substring(1)) ?? t.substring(1)),
           );
         } on FormatException {
           throw XlsDataException('xls.formula', {'text': t});
         }
         return;
       }
-      final n = parseNumber(t, german: german), upper = t.toUpperCase();
+      final n = parseNumber(t, language), upper = t.toUpperCase();
       cells[k] = t.isEmpty
           ? ('e', '')
           : n != null
           ? ('n', '$n')
-          : upper == 'TRUE' || (german && upper == 'WAHR')
+          : upper == 'TRUE' || upper == language?.boolean(true)
           ? ('b', '1')
-          : upper == 'FALSE' || (german && upper == 'FALSCH')
+          : upper == 'FALSE' || upper == language?.boolean(false)
           ? ('b', '0')
           : ('s', t);
     });

@@ -24,6 +24,7 @@ import 'i18n/strings.dart';
 import 'model/cmpl_data.dart';
 import 'model/cmpl_model.dart';
 import 'model/cmpl_result.dart';
+import 'xls/formula.dart';
 import 'xls/workbook.dart';
 import 'xls/xlsdata.dart';
 
@@ -531,7 +532,7 @@ class AppState extends ChangeNotifier {
     strings = await Strings.load(language);
     await prefs.setString('language', language);
     for (final b in workbooks.values) {
-      b.workbook.german = language == 'de';
+      b.workbook.language = FormulaLanguage.of(language);
     }
     notifyListeners();
   }
@@ -759,7 +760,7 @@ class AppState extends ChangeNotifier {
     }
     final bytes = await files.readBytes(dir, name);
     try {
-      return Workbook(bytes)..german = strings.language == 'de';
+      return Workbook(bytes)..language = FormulaLanguage.of(strings.language);
     } catch (e) {
       throw XlsDataException('xls.unreadable', {'name': name});
     }

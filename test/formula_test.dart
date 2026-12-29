@@ -76,7 +76,7 @@ void main() {
 
   test('undo, booleans and moved references', () async {
     final lib = await XlsDataLib.load();
-    final w = Workbook(example())..german = true;
+    final w = Workbook(example())..language = FormulaLanguage.of('de');
     final sum = w.text(t(13, 2)), formula = w.formula(t(13, 2));
     w.edit({t(10, 2): '10', t(10, 3): 'wahr', t(13, 2): 'x'});
     expect(
@@ -109,6 +109,7 @@ void main() {
   });
 
   test('German formulas', () {
+    final de = FormulaLanguage.of('de')!;
     // English and German text of the same formula in Excel
     final pairs = [
       ['IF(A2>1.5,"a,b;c""1.5",1250)', 'WENN(A2>1,5;"a,b;c""1.5";1250)'],
@@ -134,43 +135,120 @@ void main() {
         ]);
       }
     }
-    for (final [en, de] in pairs) {
-      expect(toGerman(en), de);
-      expect(fromGerman(de), en);
+    for (final [en, local] in pairs) {
+      expect(de.fromEnglish(en), local);
+      expect(de.toEnglish(local), en);
     }
     expect(
-      normalize(fromGerman('zählenwenn(a1:a3;">1,5")')),
+      normalize(de.toEnglish('zählenwenn(a1:a3;">1,5")')),
       'COUNTIF(A1:A3,">1,5")',
     );
-    expect(fromGerman('SUM(A1;2)'), 'SUM(A1,2)');
+    expect(de.toEnglish('SUM(A1;2)'), 'SUM(A1,2)');
     for (final wrong in ['SUMME(A1,B1)', 'WENN(A1,1;2)', 'A1*1.5']) {
-      expect(() => fromGerman(wrong), throwsFormatException);
+      expect(() => de.toEnglish(wrong), throwsFormatException);
     }
     expect(
       [
         for (final s in ['1,234.50', '-0.5', '12 %', '1.5E-7', '01.02.2025'])
-          germanNumber(s),
+          de.number(s),
       ],
       ['1.234,50', '-0,5', '12 %', '1,5E-7', '01.02.2025'],
     );
     expect(
       [
         for (final s in ['7,5', '1.000', '1.234,5', '1.5', 'x'])
-          parseNumber(s, german: true),
+          parseNumber(s, de),
       ],
       [7.5, 1000, 1234.5, 1.5, null],
     );
     expect(
       [
-        for (final s in ['7.5', '1,000', '1,234.5', '-3'])
-          parseNumber(s, german: false),
+        for (final s in ['7.5', '1,000', '1,234.5', '-3']) parseNumber(s),
       ],
       [7.5, 1000, 1234.5, -3],
     );
   });
 
+  test('French, Italian and Spanish formulas', () {
+    const english = [
+      'IF(A2>1.5,"a,b;c""1.5",1250)',
+      'SUM({1.5,2;3,"x,y"})',
+      'IFERROR(NA(),#N/A)',
+      'ISERROR(#VALUE!)',
+      'ISERROR(#DIV/0!)',
+      'AND(TRUE,FALSE())',
+      'SUM(N:N,E:E,O:O,Y:Y)',
+      "SUM('a,b'!A1,SUM!B1)",
+      'VLOOKUP(A1,B1:C9,2,FALSE)',
+    ];
+    const local = {
+      'fr': [
+        'SI(A2>1,5;"a,b;c""1.5";1250)',
+        'SOMME({1,5.2;3."x,y"})',
+        'SIERREUR(NA();#N/A)',
+        'ESTERREUR(#VALEUR!)',
+        'ESTERREUR(#DIV/0!)',
+        'ET(VRAI;FAUX())',
+        'SOMME(N:N;E:E;O:O;Y:Y)',
+        "SOMME('a,b'!A1;SUM!B1)",
+        'RECHERCHEV(A1;B1:C9;2;FAUX)',
+      ],
+      'it': [
+        'SE(A2>1,5;"a,b;c""1.5";1250)',
+        r'SOMMA({1,5\2;3\"x,y"})',
+        'SE.ERRORE(NON.DISP();#N/D)',
+        'VAL.ERRORE(#VALORE!)',
+        'VAL.ERRORE(#DIV/0!)',
+        'E(VERO;FALSO())',
+        'SOMMA(N:N;E:E;O:O;Y:Y)',
+        "SOMMA('a,b'!A1;SUM!B1)",
+        'CERCA.VERT(A1;B1:C9;2;FALSO)',
+      ],
+      'es': [
+        'SI(A2>1,5;"a,b;c""1.5";1250)',
+        r'SUMA({1,5\2;3\"x,y"})',
+        'SI.ERROR(NOD();#N/D)',
+        'ESERROR(#¡VALOR!)',
+        'ESERROR(#¡DIV/0!)',
+        'Y(VERDADERO;FALSO())',
+        'SUMA(N:N;E:E;O:O;Y:Y)',
+        "SUMA('a,b'!A1;SUM!B1)",
+        'BUSCARV(A1;B1:C9;2;FALSO)',
+      ],
+    };
+    local.forEach((l, formulas) {
+      final f = FormulaLanguage.of(l)!;
+      for (final (i, en) in english.indexed) {
+        expect(f.fromEnglish(en), formulas[i]);
+        expect(f.toEnglish(formulas[i]), en);
+      }
+      expect(f.toEnglish('SUM({1.2})'), 'SUM({1,2})');
+      expect(() => f.toEnglish('SUM(A1,B1)'), throwsFormatException);
+    });
+    final fr = FormulaLanguage.of('fr')!, it = FormulaLanguage.of('it')!;
+    expect(
+      [fr.number('1,234.50'), it.number('1,234.50')],
+      ['1\u202F234,50', '1.234,50'],
+    );
+    expect(
+      [
+        for (final s in ['1 234,5', '1\u00A0234', '1\u202F234,5', '7,5'])
+          parseNumber(s, fr),
+      ],
+      [1234.5, 1234, 1234.5, 7.5],
+    );
+    expect(parseNumber('1.234,5', it), 1234.5);
+    final w = Workbook(example())..language = fr;
+    w.edit({t(20, 1): '=somme(b4:c4;1,5)', t(21, 1): 'vrai'});
+    expect(
+      (w.formula(t(20, 1)), w.content(t(20, 1)), w.text(t(20, 1))),
+      ('SUM(B4:C4,1.5)', '=SOMME(B4:C4;1,5)', '15,5'),
+    );
+    expect(w.content(t(21, 1)), 'VRAI');
+  });
+
   test('German input is stored in English', () async {
-    final w = Workbook(example())..german = true;
+    final w = Workbook(example())..language = FormulaLanguage.of('de');
     w.edit({t(20, 1): '=summe(b4:c4;1,5)'});
     w.edit({t(21, 1): '=1/0+NV()'});
     w.edit({t(22, 1): '=NV()'});

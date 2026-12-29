@@ -6,6 +6,7 @@ import 'package:cmpl_ide/i18n/strings.dart';
 import 'package:cmpl_ide/ui/sheet_view.dart';
 import 'package:cmpl_ide/ui/theme.dart';
 import 'package:cmpl_ide/xls/layout.dart';
+import 'package:cmpl_ide/xls/formula.dart';
 import 'package:cmpl_ide/xls/workbook.dart';
 import 'package:cmpl_ide/xls/xlsdata.dart';
 import 'package:flutter/material.dart';
@@ -49,7 +50,7 @@ void main() {
     expect((l.width(4), l.height(18)), (0, 0)); // hidden
     expect((l.grid, w.layout('ohne Gitter').grid), (true, false));
     expect(w.isRed((sheet, 8, 2)), isTrue);
-    w.german = true;
+    w.language = FormulaLanguage.of('de');
     expect(
       [for (var r = 5; r <= 11; r++) w.text((sheet, r, 2))],
       [

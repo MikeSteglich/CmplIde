@@ -307,7 +307,7 @@ class SheetViewState extends State<SheetView> {
           k.$2 - from.$2 - (fill ? 0 : k.$2 - row),
           k.$3 - from.$3 - (fill ? 0 : k.$3 - col),
         );
-        v = '=${_book.german ? toGerman(f) : f}';
+        v = '=${_book.language?.fromEnglish(f) ?? f}';
       }
       input[k] = v;
     }
@@ -709,7 +709,7 @@ class SheetViewState extends State<SheetView> {
 
   /// Text longer than its cell continues over the empty cells to its right, as in Excel. Returns its last column.
   int _reach(CellKey k) {
-    final state = (_book, _book.revision, _book.german, _sheet);
+    final state = (_book, _book.revision, _book.language, _sheet);
     if (state != _reachOf) {
       _reachOf = state;
       _reaches.clear();
