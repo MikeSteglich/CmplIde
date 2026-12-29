@@ -40,11 +40,29 @@ con:
 | `.xlsx` | File Excel |
 | `.cmplz` | Pacchetto CMPL |
 
+# web | Cmpl Studio nel browser
+
+La versione web funziona come l’applicazione. Questi punti sono diversi:
+
+- **Calcolo:** Il modello viene sempre risolto sul server CMPL da cui proviene la pagina, con HiGHS o SCIP. La prima volta la pagina chiede la chiave API e la salva in questo browser.
+- **I file** restano sul computer. Al server vengono inviati solo il modello e i suoi dati, mai i file Excel.
+- **Apertura:** Una pagina non può trovare da sola gli altri file di un modello. Aprire un pacchetto CMPL o l’intera cartella, oppure trascinare i file nella finestra.
+- **Tasti:** Il browser riserva alcuni tasti per sé. Tutte le funzioni si trovano anche nel menu.
+
+## Salvataggio
+
+| Chrome, Edge | «Salva» scrive nel file, nel pacchetto o nella cartella aperta |
+| Safari, Firefox, iPad | «Salva» scarica il file modificato o l’intero pacchetto |
+
+- **In Safari e Firefox** un pacchetto CMPL è la soluzione più semplice: a ogni salvataggio si ottiene un unico file con tutto. Il download più recente è la versione attuale.
+- **Copia nel browser:** Tutti i browser conservano i file anche nella propria memoria. Se si cancellano i dati del sito, questa copia va persa.
+
 # solve | Soluzione e risultati
 
 - **Risolvi (F5)** usa il modello così com’è nella finestra, anche se non è ancora salvato.
 - **Verifica modello (F7)** cerca solo gli errori di scrittura.
 - **Annulla (F6)** interrompe il calcolo.
+- **Apri un terminale con CMPL** (menu «Modello») apre un terminale in cui si possono usare subito il comando `cmpl` e pyCMPL. È disponibile su Windows, macOS e Linux, non nel browser. Python va installato a parte.
 
 ## Risultati
 
@@ -239,7 +257,7 @@ Un altro solver si sceglie in alto accanto a «Risolvi» oppure nel modello. La 
 | `%opt highs mip_rel_gap=0.01` | fermarsi quando la soluzione dista al massimo l’1 % dall’ottimo |
 | `%display nonZeros` | mostrare solo i valori diversi da 0 |
 
-- **Altri solver:** CBC, GLPK, CPLEX e Gurobi si configurano nelle impostazioni, se sono installati sul computer.
+- **Altri solver:** CBC, GLPK, CPLEX e Gurobi si configurano nelle impostazioni, se sono installati sul computer. Nella versione web non è possibile.
 - **Server CMPL:** Nelle impostazioni si può scegliere di calcolare su un server. Servono il suo indirizzo e una chiave API. La versione web calcola sempre sul server.
 
 # errors | Errori frequenti

@@ -12,6 +12,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../app_state.dart';
 import '../backend/archive.dart';
@@ -96,6 +97,7 @@ class MainScreenState extends State<MainScreen> {
           await leaveApp() ? AppExitResponse.exit : AppExitResponse.cancel,
     );
     state.disk?.onDrop(_dropped);
+    if (kIsWeb) _lookForManual();
   }
 
   @override
@@ -1492,8 +1494,28 @@ class MainScreenState extends State<MainScreen> {
     d.goToLater(n);
   }
 
-  Future<void> _openManual() async {
-    final ok = await widget.system!.openManual();
+  /// the web version has the manual beside it if the server was set up with it
+  bool _webManual = false;
+
+  Future<void> _lookForManual() async {
+    final found = await pageExists(cmplManual);
+    if (found && mounted) setState(() => _webManual = true);
+  }
+
+  /// opens the manual of CMPL, null: there is none
+  VoidCallback? get _manual => widget.system != null
+      ? () => _try(() => _openManual(cmplManual))
+      : _webManual
+      ? () => _try(
+          () => launchUrl(
+            Uri.base.resolve(cmplManual),
+            webOnlyWindowName: '_blank',
+          ),
+        )
+      : null;
+
+  Future<void> _openManual(String name) async {
+    final ok = await widget.system!.openManual(name);
     if (!ok && mounted) showNote(context, s('manual.missing'));
   }
 
@@ -1519,12 +1541,7 @@ class MainScreenState extends State<MainScreen> {
           );
         }
       }
-      await showHelp(
-        context,
-        s,
-        topic: topic,
-        manual: widget.system == null ? null : () => _try(_openManual),
-      );
+      await showHelp(context, s, topic: topic, manual: _manual);
     } finally {
       _helpOpen = false;
     }
@@ -1720,7 +1737,7 @@ class MainScreenState extends State<MainScreen> {
             ),
           ],
           if (system?.openShell case final Future<void> Function() shell)
-            [Command('CmplShell', () => _try(shell))],
+            [Command(s('terminal'), () => _try(shell))],
         ],
       ),
       (
@@ -1732,7 +1749,12 @@ class MainScreenState extends State<MainScreen> {
               _openHelp,
               const SingleActivator(LogicalKeyboardKey.f1),
             ),
-            if (system != null) Command(s('manual'), () => _try(_openManual)),
+            if (_manual case final open?) Command(s('manual'), open),
+            if (system != null)
+              Command(
+                s('manual.py'),
+                () => _try(() => _openManual(pyCmplManual)),
+              ),
           ],
           if (!_systemMenu)
             [Command(s('about'), () => showAbout(context, state))],
@@ -1997,7 +2019,7 @@ class MainScreenState extends State<MainScreen> {
               : () => _solve(checkOnly: true),
         ),
         if (system?.openShell case final Future<void> Function() shell)
-          Command('CmplShell', () => _try(shell)),
+          Command(s('terminal'), () => _try(shell)),
       ],
       [
         Command(s('help'), _openHelp),

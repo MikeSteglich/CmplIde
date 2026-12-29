@@ -40,11 +40,29 @@ Consta de variables (`var`), una función objetivo (`obj`) y restricciones (`con
 | `.xlsx` | Archivo de Excel |
 | `.cmplz` | Paquete CMPL |
 
+# web | Cmpl Studio en el navegador
+
+La versión web funciona como la aplicación. Estos puntos son diferentes:
+
+- **Cálculo:** El modelo se resuelve siempre en el servidor CMPL del que procede la página, con HiGHS o SCIP. La primera vez, la página pide su clave API y la guarda en este navegador.
+- **Sus archivos** permanecen en su ordenador. Al servidor solo se envían el modelo y sus datos, nunca los archivos de Excel.
+- **Abrir:** Una página no puede encontrar por sí misma los demás archivos de un modelo. Abra un paquete CMPL o la carpeta entera, o arrastre los archivos a la ventana.
+- **Teclas:** El navegador se reserva algunas teclas. Todas las funciones están también en el menú.
+
+## Guardar
+
+| Chrome, Edge | «Guardar» escribe en el archivo, el paquete o la carpeta abiertos |
+| Safari, Firefox, iPad | «Guardar» descarga el archivo modificado o el paquete entero |
+
+- **En Safari y Firefox**, lo más sencillo es un paquete CMPL: cada vez que guarda, obtiene un solo archivo con todo. La descarga más reciente es la versión actual.
+- **Copia en el navegador:** Todos los navegadores conservan los archivos también en su propio almacenamiento. Si borra los datos del sitio web, esta copia se pierde.
+
 # solve | Resolver y resultados
 
 - **Resolver (F5)** usa el modelo tal como está en la ventana, aunque todavía no esté guardado.
 - **Comprobar el modelo (F7)** solo busca errores de escritura.
 - **Cancelar (F6)** detiene el cálculo.
+- **Abrir un terminal con CMPL** (menú «Modelo») abre un terminal en el que puede usar directamente el comando `cmpl` y pyCMPL. Está disponible en Windows, macOS y Linux, no en el navegador. Python debe instalarlo usted mismo.
 
 ## Resultados
 
@@ -239,7 +257,7 @@ Otro solver se elige arriba, junto a «Resolver», o en el modelo. La elección 
 | `%opt highs mip_rel_gap=0.01` | terminar cuando la solución esté como máximo a un 1 % del óptimo |
 | `%display nonZeros` | mostrar solo los valores distintos de 0 |
 
-- **Otros solvers:** CBC, GLPK, CPLEX y Gurobi se configuran en los ajustes si están instalados en el ordenador.
+- **Otros solvers:** CBC, GLPK, CPLEX y Gurobi se configuran en los ajustes si están instalados en el ordenador. En la versión web no es posible.
 - **Servidor CMPL:** En los ajustes puede elegir que calcule un servidor. Para ello necesita su dirección y una clave API. La versión web siempre calcula en el servidor.
 
 # errors | Errores frecuentes

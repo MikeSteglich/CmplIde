@@ -40,11 +40,29 @@ Es besteht aus Variablen (`var`), einer Zielfunktion (`obj`) und Nebenbedingunge
 | `.xlsx` | Excel-Datei |
 | `.cmplz` | CMPL-Mappe |
 
+# web | Cmpl Studio im Browser
+
+Die Web-Version funktioniert wie das Programm. Diese Punkte sind anders:
+
+- **Rechnen:** Das Modell wird immer auf dem CMPL-Server gelöst, von dem die Seite kommt, mit HiGHS oder SCIP. Beim ersten Mal fragt die Seite nach Ihrem API-Key und speichert ihn in diesem Browser.
+- **Ihre Dateien** bleiben auf Ihrem Computer. Zum Server gehen nur das Modell und seine Daten, nie Excel-Dateien.
+- **Öffnen:** Eine Seite kann die anderen Dateien eines Modells nicht selbst finden. Öffnen Sie eine CMPL-Mappe oder den ganzen Ordner, oder ziehen Sie die Dateien in das Fenster.
+- **Tasten:** Einige Tasten behält der Browser für sich. Alle Funktionen stehen auch im Menü.
+
+## Speichern
+
+| Chrome, Edge | „Speichern“ schreibt in die geöffnete Datei, Mappe oder den Ordner |
+| Safari, Firefox, iPad | „Speichern“ lädt die geänderte Datei oder die ganze Mappe herunter |
+
+- **In Safari und Firefox** ist eine CMPL-Mappe am einfachsten: Bei jedem Speichern erhalten Sie eine Datei mit allem. Der neueste Download ist der aktuelle Stand.
+- **Kopie im Browser:** Alle Browser bewahren die Dateien auch in ihrem eigenen Speicher auf. Wenn Sie die Daten der Website löschen, geht diese Kopie verloren.
+
 # solve | Lösen und Ergebnisse
 
 - **Lösen (F5)** rechnet mit dem Stand im Fenster, auch wenn er noch nicht gespeichert ist.
 - **Modell prüfen (F7)** sucht nur nach Schreibfehlern.
 - **Abbrechen (F6)** beendet die Berechnung.
+- **Terminal mit CMPL öffnen** (Menü „Modell“) öffnet ein Terminal, in dem Sie den Befehl `cmpl` und pyCMPL sofort verwenden können. Das gibt es unter Windows, macOS und Linux, nicht im Browser. Python müssen Sie selbst installieren.
 
 ## Ergebnisse
 
@@ -239,7 +257,7 @@ Einen anderen Solver wählen Sie oben neben „Lösen“ oder im Modell. Die Aus
 | `%opt highs mip_rel_gap=0.01` | aufhören, wenn höchstens 1 % zum Optimum fehlt |
 | `%display nonZeros` | nur Werte ungleich 0 zeigen |
 
-- **Weitere Solver:** CBC, GLPK, CPLEX und Gurobi richten Sie in den Einstellungen ein, wenn sie auf dem Computer installiert sind.
+- **Weitere Solver:** CBC, GLPK, CPLEX und Gurobi richten Sie in den Einstellungen ein, wenn sie auf dem Computer installiert sind. In der Web-Version geht das nicht.
 - **CMPL-Server:** In den Einstellungen können Sie festlegen, dass ein Server rechnet. Dafür brauchen Sie seine Adresse und einen API-Key. Die Web-Version rechnet immer auf dem Server.
 
 # errors | Häufige Fehler
