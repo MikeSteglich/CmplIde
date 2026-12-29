@@ -171,11 +171,8 @@ class AppState extends ChangeNotifier {
 
   bool get canComputeHere => _local != null;
 
-  /// CMPL server; the app in the browser uses the one it comes from as long as no other is set
-  String get serverUrl {
-    final url = prefs.getString('server.url') ?? '';
-    return url.isEmpty ? pageServer ?? '' : url;
-  }
+  /// CMPL server; the app in the browser uses the one it comes from
+  String get serverUrl => pageServer ?? prefs.getString('server.url') ?? '';
 
   /// Each server has its own key, which is never sent to another one.
   String get apiKey => apiKeyOf(serverUrl);
@@ -189,17 +186,16 @@ class AppState extends ChangeNotifier {
   Future<void> _moveKey() async {
     final old = prefs.getString('server.apiKey');
     if (old == null) return;
-    if (old.isNotEmpty && serverUrl.isNotEmpty && apiKey.isEmpty) {
-      await prefs.setString(_keyName(serverUrl), old);
+    final set = prefs.getString('server.url') ?? '';
+    final url = set.isEmpty ? serverUrl : set;
+    if (old.isNotEmpty && url.isNotEmpty && apiKeyOf(url).isEmpty) {
+      await prefs.setString(_keyName(url), old);
     }
     await prefs.remove('server.apiKey');
   }
 
   Future<void> setServer(String url, String apiKey, {bool? use}) async {
-    final standard =
-        pageServer != null &&
-        (url.isEmpty || _keyName(url) == _keyName(pageServer!));
-    await prefs.setString('server.url', standard ? '' : url);
+    if (pageServer == null) await prefs.setString('server.url', url);
     if (serverUrl.isNotEmpty) {
       await (apiKey.isEmpty
           ? prefs.remove(_keyName(serverUrl))

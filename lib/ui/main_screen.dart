@@ -8,6 +8,7 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
@@ -1893,7 +1894,9 @@ class MainScreenState extends State<MainScreen> {
                               ),
                               _Splitter(
                                 Axis.vertical,
-                                (d) => state.setSize('sidebar', side + d),
+                                size: side,
+                                onMove: (d) => state.setSize('sidebar', d),
+                                onReset: () => state.setSize('sidebar', 230),
                               ),
                             ],
                             Expanded(
@@ -1903,7 +1906,11 @@ class MainScreenState extends State<MainScreen> {
                                   Expanded(child: _document()),
                                   _Splitter(
                                     Axis.horizontal,
-                                    (d) => state.setSize('results', low - d),
+                                    size: low,
+                                    after: true,
+                                    onMove: (d) => state.setSize('results', d),
+                                    onReset: () =>
+                                        state.setSize('results', 280),
                                   ),
                                   SizedBox(
                                     height: low,
@@ -2350,31 +2357,76 @@ class MainScreenState extends State<MainScreen> {
   );
 }
 
-/// line between two areas that can be moved
-class _Splitter extends StatelessWidget {
+/// Line between two areas that can be moved, with a grip; a double click restores the standard size.
+class _Splitter extends StatefulWidget {
   final Axis axis;
+
+  /// size of the area whose size is changed, [after]: it follows the line
+  final double size;
+  final bool after;
   final ValueChanged<double> onMove;
-  const _Splitter(this.axis, this.onMove);
+  final VoidCallback onReset;
+  const _Splitter(
+    this.axis, {
+    required this.size,
+    this.after = false,
+    required this.onMove,
+    required this.onReset,
+  });
+
+  static const width = 12.0;
+
+  @override
+  State<_Splitter> createState() => _SplitterState();
+}
+
+class _SplitterState extends State<_Splitter> {
+  bool _hover = false, _drag = false;
+  double _size = 0;
+  Offset _from = Offset.zero;
 
   @override
   Widget build(BuildContext context) {
-    final v = axis == Axis.vertical;
+    final v = widget.axis == Axis.vertical;
     return MouseRegion(
       cursor: v
           ? SystemMouseCursors.resizeColumn
           : SystemMouseCursors.resizeRow,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onPanUpdate: (d) => onMove(v ? d.delta.dx : d.delta.dy),
+        dragStartBehavior: DragStartBehavior.down,
+        onDoubleTap: widget.onReset,
+        onPanStart: (d) => setState(() {
+          _drag = true;
+          _size = widget.size;
+          _from = d.globalPosition;
+        }),
+        // from the start: beyond the limits the line waits for the pointer
+        onPanUpdate: (d) {
+          final by = d.globalPosition - _from;
+          final move = v ? by.dx : by.dy;
+          widget.onMove(_size + (widget.after ? -move : move));
+        },
+        onPanEnd: (_) => setState(() => _drag = false),
+        onPanCancel: () => setState(() => _drag = false),
         child: SizedBox(
-          width: v ? 5 : null,
-          height: v ? null : 5,
-          child: Center(
-            child: Container(
-              width: v ? 1 : null,
-              height: v ? null : 1,
-              color: Ui.border,
-            ),
+          width: v ? _Splitter.width : null,
+          height: v ? null : _Splitter.width,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              if (v) const VerticalDivider(width: 1) else const Divider(),
+              Container(
+                width: v ? 6 : 36,
+                height: v ? 36 : 6,
+                decoration: BoxDecoration(
+                  color: _hover || _drag ? Ui.accent : Ui.inputBorder,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            ],
           ),
         ),
       ),

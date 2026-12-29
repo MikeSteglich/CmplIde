@@ -282,8 +282,6 @@
  "web.replaceYes": "Ersetzen",
  "web.noFiles": "In der Auswahl ist kein CMPL-Modell.",
  "web.projects": "In diesem Browser",
- "settings.urlHint": "Vorgabe ist der Server dieser Seite: {url}",
- "settings.httpsNeeded": "Diese Seite nutzt https, deshalb lässt der Browser nur Server mit https:// zu.",
  "server.notAllowed": "Der Server {url} antwortet nicht oder erlaubt keine Zugriffe von {page}. Erlauben kann sie der Betreiber des Servers (corsOrigins).",
  "file.open": "Öffnen …",
  "file.openFolder": "Ordner öffnen …",

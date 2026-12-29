@@ -29,7 +29,7 @@ class _SettingsState extends State<_Settings> {
   late String _stored = state.apiKey; // key of the address in the field
   final _tested = <Uri, String>{}; // keys sent, not yet saved
   bool _keyVisible = false;
-  String? _badUrl;
+  bool _badUrl = false;
 
   @override
   void dispose() {
@@ -42,14 +42,12 @@ class _SettingsState extends State<_Settings> {
   bool _testing = false, _failed = false;
   String? _answer;
 
-  /// the address in the field, empty: the server of the page
-  String get _address {
-    final url = RemoteBackend.typedUrl(_url.text);
-    return url.isEmpty ? state.pageServer ?? '' : url;
-  }
+  /// the address in the field, in the browser always the server of the page
+  String get _address => state.pageServer ?? RemoteBackend.typedUrl(_url.text);
 
   void _urlChanged(String _) => setState(() {
-    _badUrl = _answer = null;
+    _badUrl = false;
+    _answer = null;
     // the key belongs to the address, one just typed in stays
     final typed = _key.text != _stored;
     _stored =
@@ -74,16 +72,8 @@ class _SettingsState extends State<_Settings> {
         : u != null &&
               {'http', 'https'}.contains(u.scheme) &&
               u.host.isNotEmpty;
-    // browsers refuse http from a page with https, except for the own computer
-    final blocked =
-        ok &&
-        u?.scheme == 'http' &&
-        (state.pageServer ?? '').startsWith('https:') &&
-        !{'localhost', '127.0.0.1'}.contains(u!.host);
-    if (!ok || blocked) {
-      setState(() => _badUrl = ok ? 'settings.httpsNeeded' : 'settings.badUrl');
-    }
-    return ok && !blocked;
+    if (!ok) setState(() => _badUrl = true);
+    return ok;
   }
 
   void _ok() {
@@ -178,11 +168,13 @@ class _SettingsState extends State<_Settings> {
                   const SizedBox(height: 10),
                 ],
                 const SizedBox(height: 8),
-                Text(
-                  s('settings.server').toUpperCase(),
-                  style: Ui.sectionLabel,
-                ),
-                const SizedBox(height: 8),
+                if (state.pageServer == null) ...[
+                  Text(
+                    s('settings.server').toUpperCase(),
+                    style: Ui.sectionLabel,
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 if (state.canComputeHere)
                   _row(
                     s('settings.compute'),
@@ -195,24 +187,21 @@ class _SettingsState extends State<_Settings> {
                       onChanged: (v) => setState(() => _use = v),
                     ),
                   ),
-                _row(
-                  s('settings.url'),
-                  TextField(
-                    controller: _url,
-                    autocorrect: false,
-                    decoration: InputDecoration(
-                      hintText: state.pageServer ?? _publicServer,
-                      helperText: state.pageServer == null
-                          ? null
-                          : s('settings.urlHint', {'url': state.pageServer!}),
-                      helperMaxLines: 2,
-                      errorText: _badUrl == null ? null : s(_badUrl!),
-                      errorMaxLines: 2,
+                if (state.pageServer == null)
+                  _row(
+                    s('settings.url'),
+                    TextField(
+                      controller: _url,
+                      autocorrect: false,
+                      decoration: InputDecoration(
+                        hintText: _publicServer,
+                        errorText: _badUrl ? s('settings.badUrl') : null,
+                        errorMaxLines: 2,
+                      ),
+                      onChanged: _urlChanged,
+                      onSubmitted: (_) => _ok(),
                     ),
-                    onChanged: _urlChanged,
-                    onSubmitted: (_) => _ok(),
                   ),
-                ),
                 _row(
                   s('settings.apiKey'),
                   TextField(

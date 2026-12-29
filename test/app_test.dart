@@ -9,6 +9,7 @@ import 'package:cmpl_ide/ui/grid.dart';
 import 'package:cmpl_ide/ui/about.dart';
 import 'package:cmpl_ide/ui/main_screen.dart';
 import 'package:cmpl_ide/ui/sheet_view.dart';
+import 'package:cmpl_ide/ui/results_panel.dart';
 import 'package:cmpl_ide/ui/sidebar.dart';
 import 'package:cmpl_ide/ui/studio_app.dart';
 import 'package:cmpl_ide/ui/theme.dart';
@@ -159,6 +160,52 @@ void main() {
   // git gives the test data Windows line endings on Windows, the app keeps them
   String file(String name) =>
       File('${dir.path}/$name').readAsStringSync().replaceAll('\r\n', '\n');
+
+  testWidgets('areas are resized by their dividers', (t) async {
+    await start(t);
+    Finder divider(MouseCursor c) =>
+        find.byWidgetPredicate((w) => w is MouseRegion && w.cursor == c);
+    final column = divider(SystemMouseCursors.resizeColumn).first;
+    final row = divider(SystemMouseCursors.resizeRow).first;
+    double side() => t.getSize(find.byType(Sidebar)).width;
+    double low() => t.getSize(find.byType(ResultsPanel)).height;
+    expect((t.getSize(column).width, t.getSize(row).height), (12, 12));
+    final a = side(), b = low();
+    // at the edge of the divider, not only at its line
+    await t.dragFrom(
+      t.getTopLeft(column) + const Offset(1, 40),
+      const Offset(60, 0),
+    );
+    await t.pump();
+    expect(side(), a + 60);
+    await t.dragFrom(
+      t.getTopLeft(row) + const Offset(40, 11),
+      const Offset(0, -50),
+    );
+    await t.pump();
+    expect(low(), b + 50);
+    // beyond the limit and back again: the line stays under the pointer
+    final g = await t.startGesture(
+      t.getCenter(column),
+      kind: PointerDeviceKind.mouse,
+    );
+    await g.moveBy(const Offset(-280, 0));
+    await t.pump();
+    expect(side(), 140);
+    await g.moveBy(const Offset(280, 0));
+    await g.up();
+    await t.pump();
+    expect(side(), a + 60);
+    for (final (d, size) in [(column, side), (row, low)]) {
+      await t.tap(d);
+      await t.pump(const Duration(milliseconds: 80));
+      await t.tap(d);
+      await t.pumpAndSettle();
+      expect(size(), d == column ? 230 : 280);
+    }
+    await shot(t, 'dividers');
+    await finish(t);
+  });
 
   testWidgets('names of a closed data file are coloured, in both looks', (
     t,

@@ -148,7 +148,7 @@ void main() {
     expect(desktop.apiKeyOf('https://A.org:443/v1/'), 'old');
     expect(desktop.apiKeyOf('http://a.org'), '');
 
-    // in the browser: the server of the page as long as no other is set
+    // in the browser: always the server of the page, an address of an older version does not count
     final web = AppState(
       desktop.prefs,
       null,
@@ -156,9 +156,8 @@ void main() {
       desktop.strings,
       pageServer: 'https://page.org',
     );
-    expect(web.serverUrl, 'https://b.org');
-    await web.setServer('https://page.org/', 'p');
-    expect(web.prefs.getString('server.url'), '');
+    expect((web.serverUrl, web.apiKey), ('https://page.org', ''));
+    await web.setServer(web.serverUrl, 'p');
     expect((web.serverUrl, web.apiKey), ('https://page.org', 'p'));
     expect(web.apiKeyOf('https://b.org'), 'b');
   });
@@ -192,6 +191,9 @@ void main() {
   testWidgets('server in the settings of the web version', (t) async {
     SharedPreferences.setMockInitialValues({
       'server.apiKey:https://page.org/v1/': 'page-key',
+      // set in an older version
+      'server.url': 'https://b.org',
+      'server.apiKey:https://b.org/v1/': 'b-key',
     });
     final state = (await t.runAsync(
       () async => AppState(
@@ -217,48 +219,18 @@ void main() {
     );
     showSettings(context, state);
     await t.pumpAndSettle();
-    final url = find.byType(TextField).first, key = find.byType(TextField).last;
-    String text(Finder f) => t.widget<TextField>(f).controller!.text;
-    expect((text(url), text(key)), ('https://page.org', 'page-key'));
-    expect(find.text('On this computer'), findsNothing);
-
-    // the key of the page does not go to the other server
-    await t.enterText(url, 'http://b.org');
-    expect(text(key), '');
-    await t.tap(find.text('OK'));
-    await t.pumpAndSettle();
-    expect(find.textContaining('only allows servers with'), findsOneWidget);
-    // a key already sent for a test belongs to that address
-    await t.enterText(key, 'c-key');
-    await t.enterText(url, 'https://127.0.0.1:1');
-    expect(text(key), 'c-key');
-    await t.runAsync(() async {
-      await t.tap(find.text('Test connection'));
-      await Future<void>.delayed(const Duration(milliseconds: 500));
-    });
-    await t.pumpAndSettle();
-    expect(find.textContaining('127.0.0.1:1'), findsWidgets);
-    await t.enterText(url, 'https://b.org');
-    expect(text(key), '');
-    await t.enterText(url, 'https://127.0.0.1:1');
-    expect(text(key), 'c-key');
-    await t.enterText(url, 'http://b.org');
-    await t.enterText(key, 'b-key');
-    await t.enterText(url, 'https://b.org');
-    expect(text(key), 'b-key');
+    // only the key: the server is the one of the page
+    final key = find.byType(TextField);
+    expect(key, findsOneWidget);
+    expect(t.widget<TextField>(key).controller!.text, 'page-key');
+    for (final x in ['Address', 'On this computer', 'CMPL SERVER']) {
+      expect(find.text(x), findsNothing);
+    }
+    expect(find.text('Test connection'), findsOneWidget);
+    await t.enterText(key, 'new-key');
     await t.runAsync(() => t.tap(find.text('OK')));
     await t.pumpAndSettle();
-    expect((state.serverUrl, state.apiKey), ('https://b.org', 'b-key'));
-    expect(state.apiKeyOf('https://page.org'), 'page-key');
-
-    // an empty field: back to the server of the page
-    showSettings(context, state);
-    await t.pumpAndSettle();
-    await t.enterText(url, '');
-    expect(text(key), 'page-key');
-    await t.runAsync(() => t.tap(find.text('OK')));
-    await t.pumpAndSettle();
-    expect((state.serverUrl, state.apiKey), ('https://page.org', 'page-key'));
+    expect((state.serverUrl, state.apiKey), ('https://page.org', 'new-key'));
     expect(state.apiKeyOf('https://b.org'), 'b-key');
   });
 
