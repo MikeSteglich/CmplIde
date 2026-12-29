@@ -257,12 +257,17 @@ jobs:
           cm="$root/bin/cmpl"; say "$("$cm" -v < /dev/null | grep version)"
           for s in highs scip; do
             v=$("$cm" smoke.cmpl -solver $s < /dev/null | grep "Objective value" | tr -s ' '); say "$s: $v"; case "$v" in *" 11 "*) ;; *) bad=1;; esac; done
-          if [ "$RUNNER_OS" = Windows ]; then
-            printf 'cd /d "%s"\r\ncmpl smoke.cmpl -solver highs\r\npython shell.py\r\nexit\r\n' "$(cygpath -w "$PWD")" > in.txt
-            CMPLHOME= PYTHONPATH= MSYS2_ARG_CONV_EXCL='*' cmd /c "$(cygpath -w "$root/bin/$sh")" < in.txt > out.txt 2>&1 || true
-          else
-            printf 'cd "%s"\ncmpl smoke.cmpl -solver highs\npython3 shell.py\nexit\n' "$PWD" | env -u CMPLHOME -u PYTHONPATH /bin/bash "$root/bin/$sh" > out.txt 2>&1 || true
-          fi
+          ROOT="$root" SH="$sh" python - <<'PY' || true
+          import os, subprocess, sys
+          win = os.name == 'nt'
+          env = {k: v for k, v in os.environ.items() if k not in ('CMPLHOME', 'PYTHONPATH', 'PYTHONDONTWRITEBYTECODE')}
+          root = subprocess.check_output(['cygpath', '-w', env['ROOT']], text=True, encoding='utf-8').strip() if win else env['ROOT']
+          sh = os.path.join(root, 'bin', env['SH'])
+          text = '%s "%s"\ncmpl smoke.cmpl -solver highs\n"%s" shell.py\nexit\n' % ('cd /d' if win else 'cd', os.getcwd(), sys.executable)
+          r = subprocess.run(['cmd', '/c', sh] if win else ['/bin/bash', sh], input=text.encode(), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+          open('out.txt', 'wb').write(r.stdout.replace(b'\r', b''))
+          PY
+          if [ "$RUNNER_OS" = macOS ]; then codesign --verify --deep --strict "$app" && say "ok: signature after the use of pyCmpl in the terminal" || { say "BAD: signature after the use of pyCmpl"; bad=1; }; fi
           if grep -q "Objective value *11" out.txt && grep -q "^pyCmpl: .* 11" out.txt; then say "ok: cmpl and pyCmpl in the terminal"; else say "BAD: terminal: $(tail -5 out.txt)"; bad=1; fi
           t=$(cat ../check.txt); t=${t//'%'/'%25'}; t=${t//$'\r'/}; t=${t//$'\n'/'%0A'}
           echo "::notice title=package ${{ matrix.name }}::$t"
