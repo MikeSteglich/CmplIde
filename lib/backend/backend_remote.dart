@@ -13,6 +13,7 @@ import '../model/cmpl_result.dart';
 import 'backend.dart';
 import 'browser.dart';
 import 'files.dart';
+import 'versions.dart';
 
 class RemoteBackend extends Backend {
   /// address with /v1/ at the end
@@ -51,6 +52,7 @@ class RemoteBackend extends Backend {
   ]) async {
     final headers = {
       'X-API-Key': apiKey,
+      'X-CMPL-Client': 'cmplStudio/$appVersion',
       if (body != null) 'Content-Type': 'application/json',
     };
     final u = url.resolve(endpoint);
@@ -92,13 +94,46 @@ class RemoteBackend extends Backend {
     if (r.statusCode != 200) {
       throw BackendException('server.refused', {
         'message': '${json['message'] ?? r.statusCode}',
+        if (json['reason'] is String) 'reason': json['reason'] as String,
       });
     }
     return json;
   }
 
   Map<String, dynamic>? _info;
-  Future<Map<String, dynamic>> info() async => _info ??= await _call('info');
+  Future<Map<String, dynamic>> info({bool fresh = false}) async =>
+      _info = (fresh ? null : _info) ?? await _call('info');
+
+  /// Whether this app and the server fit together, else a BackendException. The server may have been updated since it was
+  /// asked last, therefore only a new answer counts as a refusal.
+  Future<void> _checkVersions({bool fresh = false}) async {
+    final known = !fresh && _info != null;
+    final i = await info(fresh: fresh);
+    final min = i['minClientVersions'];
+    final needed = min is Map ? min['cmplStudio'] : null;
+    final BackendException e;
+    if (needed is String && isOlder(appVersion, needed)) {
+      e = BackendException(kIsWeb ? 'server.reload' : 'server.appTooOld', {
+        'needed': needed,
+        'version': appVersion,
+      });
+    } else if (isOlder('${i['cmpl']}', minServerCmpl)) {
+      e = BackendException('server.tooOld', {
+        'needed': minServerCmpl,
+        'version': _cmplOf(i),
+      });
+    } else {
+      return;
+    }
+    if (!known) throw e;
+    await _checkVersions(fresh: true);
+  }
+
+  /// 3.0.0 (6ef5ea8), older servers name no commit
+  static String _cmplOf(Map<String, dynamic> i) {
+    final build = i['cmplBuild'];
+    return '${i['cmpl']}${build is String && build.isNotEmpty ? ' ($build)' : ''}';
+  }
 
   @override
   Future<List<String>> solvers() async => [
@@ -106,17 +141,28 @@ class RemoteBackend extends Backend {
   ];
 
   @override
-  Future<String?> version() async => (await info())['cmpl'] as String?;
+  Future<String?> version({bool fresh = false}) async =>
+      _cmplOf(await info(fresh: fresh));
 
   @override
   Future<SolveRun> solve(SolveRequest r) async {
     if (apiKey.isEmpty) throw const BackendException('server.badKey');
-    final a = await _call('solve', {
-      'model': r.modelName,
-      'files': await collect(r),
-      if (r.solver != null) 'options': ['-solver', r.solver!],
-      'mode': r.checkOnly ? 'check' : 'solve',
-    });
+    await _checkVersions();
+    final Map<String, dynamic> a;
+    try {
+      a = await _call('solve', {
+        'model': r.modelName,
+        'files': await collect(r),
+        if (r.solver != null) 'options': ['-solver', r.solver!],
+        'mode': r.checkOnly ? 'check' : 'solve',
+      });
+    } on BackendException catch (e) {
+      // updated in the meantime
+      if (e.args['reason'] == 'clientVersion') {
+        await _checkVersions(fresh: true);
+      }
+      rethrow;
+    }
     return _RemoteRun(this, a['id'] as String);
   }
 

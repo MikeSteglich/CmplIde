@@ -16,6 +16,9 @@ import 'backend/browser.dart';
 import 'backend/bundle.dart';
 import 'backend/disk.dart';
 import 'backend/files.dart';
+import 'backend/versions.dart';
+export 'backend/versions.dart' show appVersion;
+
 import 'document.dart';
 import 'i18n/strings.dart';
 import 'model/cmpl_data.dart';
@@ -25,7 +28,6 @@ import 'xls/workbook.dart';
 import 'xls/xlsdata.dart';
 
 const appName = 'Cmpl Studio';
-const appVersion = '1.0.0'; // as in pubspec.yaml, not that of cmpl
 
 enum RunStatus {
   none,
@@ -1305,6 +1307,7 @@ class AppState extends ChangeNotifier {
   //*********** computation ************
 
   SolveRun? _run;
+  bool _fromServer = false; // messages of the last run
   RunStatus status = RunStatus.none;
   String? solvedModel;
   CmplSolutions? solutions;
@@ -1322,6 +1325,7 @@ class AppState extends ChangeNotifier {
 
   void _clearResults() {
     status = RunStatus.none;
+    _fromServer = false;
     solutions = null;
     solutionIndex = 0;
     messages = const [];
@@ -1339,6 +1343,33 @@ class AppState extends ChangeNotifier {
   void showSolution(int i) {
     solutionIndex = i;
     notifyListeners();
+  }
+
+  /// After an error on a server: a note if its cmpl is not the one of this app, this can be the cause. The web version
+  /// has no cmpl of its own, it comes from the server.
+  Future<void> _reportOtherCmpl() async {
+    final b = backend, local = _local;
+    if (status != RunStatus.failed || b is! RemoteBackend || local == null) {
+      return;
+    }
+    const causes = {'run.fatal', 'run.broken', 'server.refused'};
+    if (failure == null ? !_fromServer : !causes.contains(failure)) return;
+    try {
+      final server = await b.version(fresh: true), own = await local.version();
+      if (server == null || own == null || !isOlderOrOther(server, own)) return;
+      messages = [
+        ...messages,
+        CmplMessage(
+          'warning',
+          '',
+          0,
+          1,
+          strings('server.otherCmpl', {'server': server, 'own': own}),
+        ),
+      ];
+    } on BackendException {
+      // the error itself is reported
+    }
   }
 
   Future<void> solve({bool checkOnly = false}) async {
@@ -1375,6 +1406,7 @@ class AppState extends ChangeNotifier {
       if (_cancelRequested) unawaited(run.cancel());
       run.output.listen(output.add);
       final r = await run.result;
+      _fromServer = backend is RemoteBackend;
       messages = [
         for (final m in r.messages?.messages ?? const <CmplMessage>[])
           _placeInXls(m, xls),
@@ -1410,6 +1442,7 @@ class AppState extends ChangeNotifier {
       failure = e is BackendException ? e.key : 'run.error';
       failureArgs = e is BackendException ? e.args : {'reason': '$e'};
     }
+    await _reportOtherCmpl();
     _run = null;
     duration = watch.elapsed;
     tab = switch (status) {

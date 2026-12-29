@@ -97,7 +97,7 @@ abstract class Backend {
   /// solvers that can be chosen
   Future<List<String>> solvers();
 
-  /// version of cmpl, null if there is none
+  /// version of cmpl with its commit if known, e.g. 3.0.0 (6ef5ea8), null if there is none
   Future<String?> version();
 }
 

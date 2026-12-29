@@ -201,7 +201,10 @@ void main() {
     });
 
     test('version', () async {
-      expect(await backend.version(), matches(r'^\d+\.\d+\.\d+$'));
+      expect(
+        await backend.version(),
+        matches(r'^\d+\.\d+\.\d+( \([0-9a-f]+\+?\))?$'),
+      );
       expect(await LocalBackend(null).version(), isNull);
     });
 

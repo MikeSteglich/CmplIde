@@ -97,8 +97,8 @@ class LocalBackend extends Backend {
     try {
       final r = await Process.run(_binary(home), ['-v']);
       return RegExp(
-        r'CMPL version:\s*(\S+)',
-      ).firstMatch('${r.stdout}${r.stderr}')?[1];
+        r'CMPL version:\s*(\S.*)',
+      ).firstMatch('${r.stdout}${r.stderr}')?[1]?.trim();
     } on ProcessException {
       return null;
     }

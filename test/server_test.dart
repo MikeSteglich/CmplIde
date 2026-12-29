@@ -13,6 +13,7 @@ import 'package:cmpl_ide/backend/backend_local_io.dart';
 import 'package:cmpl_ide/backend/backend_remote.dart';
 import 'package:cmpl_ide/backend/bundle.dart';
 import 'package:cmpl_ide/backend/files_io.dart';
+import 'package:cmpl_ide/backend/versions.dart';
 import 'package:cmpl_ide/model/cmpl_model.dart';
 import 'package:cmpl_ide/i18n/strings.dart';
 import 'package:cmpl_ide/ui/settings_dialog.dart';
@@ -42,17 +43,28 @@ void main() {
         unsaved: unsaved,
       );
 
-  RemoteBackend answers(List<(int, Object)> list, [List<http.Request>? log]) =>
-      RemoteBackend(
-        'https://example.org/',
-        'key',
-        LocalFiles(),
-        client: MockClient((r) async {
-          log?.add(r);
-          final (code, body) = list.removeAt(0);
-          return http.Response.bytes(utf8.encode(jsonEncode(body)), code);
-        }),
-      );
+  /// [info] are the answers about the server, the last one stays; an older server names only its cmpl
+  RemoteBackend answers(
+    List<(int, Object)> list, [
+    List<http.Request>? log,
+    List<Map<String, Object>>? info,
+  ]) => RemoteBackend(
+    'https://example.org/',
+    'key',
+    LocalFiles(),
+    client: MockClient((r) async {
+      log?.add(r);
+      final i =
+          info ??
+          [
+            {'cmpl': '3.0.0'},
+          ];
+      final (code, body) = r.url.path == '/v1/info'
+          ? (200, i.length > 1 ? i.removeAt(0) : i.first)
+          : list.removeAt(0);
+      return http.Response.bytes(utf8.encode(jsonEncode(body)), code);
+    }),
+  );
 
   test('address', () {
     for (final a in [
@@ -310,6 +322,109 @@ void main() {
     );
   });
 
+  test('versions', () {
+    expect(isOlder('3.0.0', '3.1'), isTrue);
+    expect(isOlder('3.9.0 (abc)', '3.10.0'), isTrue);
+    expect(isOlder('3.1.0', '3.1'), isFalse);
+    expect(isOlder('null', '3.1'), isFalse);
+    expect(isOlderOrOther('3.0.0 (a)', '3.0.0 (b)'), isTrue);
+    expect(isOlderOrOther('3.0.0 (a)', '3.0.0 (a)'), isFalse);
+    expect(isOlderOrOther('3.0.0', '3.0.0 (b)'), isFalse);
+    expect(isOlderOrOther('3.1.0 (a)', '3.0.0 (b)'), isFalse);
+  });
+
+  test('app and server have to fit together', () async {
+    const refused = (
+      426,
+      {'message': 'x', 'reason': 'clientVersion', 'status': 'error'},
+    );
+    const accepted = (200, {'id': '1', 'status': 'finished'});
+    Map<String, Object> server(String cmpl, String studio) => {
+      'cmpl': cmpl,
+      'cmplBuild': 'abc',
+      'minClientVersions': {'cmpl': '9.0.0', 'cmplStudio': studio},
+    };
+    Future<(String?, List<String>)> solve(
+      List<Map<String, Object>> info, {
+      (int, Object) answer = accepted,
+      bool asked = false,
+    }) async {
+      final log = <http.Request>[];
+      final b = answers([answer, accepted], log, info);
+      if (asked) await b.info();
+      String? error;
+      try {
+        await (await b.solve(request('var:'))).result;
+      } on BackendException catch (e) {
+        error = '${e.key} ${e.args['needed']} ${e.args['version']}';
+      }
+      expect(
+        log.every(
+          (r) => r.headers['X-CMPL-Client'] == 'cmplStudio/$appVersion',
+        ),
+        isTrue,
+      );
+      return (error, [for (final r in log) r.url.pathSegments.last]);
+    }
+
+    final good = server('3.0.0', appVersion);
+    final newer = server('3.0.0', '99.0.0'), old = server('2.9.0', appVersion);
+    expect((await solve([good])).$1, isNull);
+    // nothing is sent
+    var (error, calls) = await solve([newer]);
+    expect(error, 'server.appTooOld 99.0.0 $appVersion');
+    expect(calls, ['info']);
+    (error, calls) = await solve([old]);
+    expect(error, 'server.tooOld $minServerCmpl 2.9.0 (abc)');
+    expect(calls, ['info']);
+    // updated since the server was asked last
+    expect((await solve([old, good], asked: true)).$1, isNull);
+    expect(
+      (await solve([good, newer], asked: true, answer: refused)).$1,
+      'server.appTooOld 99.0.0 $appVersion',
+    );
+  });
+
+  test('error on a server with another cmpl', () async {
+    SharedPreferences.setMockInitialValues({'language': 'en'});
+    write('m.cmpl', 'var:');
+    Future<List<String>> solve(String build, String messages) async {
+      final state = await AppState.create(
+        backend: _Cmpl('3.0.0 (own)'),
+        files: LocalFiles(),
+      );
+      await state.openProject(dir.path);
+      state.backend = answers(
+        [
+          (200, {'id': '1'}),
+          (200, {'status': 'error', 'reason': 'cmpl', 'messages': messages}),
+        ],
+        null,
+        [
+          {'cmpl': '3.0.0', 'cmplBuild': build},
+        ],
+      );
+      await state.solve();
+      expect(state.status, RunStatus.failed);
+      return [for (final m in state.messages) '${m.type} ${m.description}'];
+    }
+
+    const error =
+        '<CmplMessages><general><generalStatus>error</generalStatus></general><messages>'
+        '<message type="error" location="m.cmpl:1.1" description="bad"/></messages></CmplMessages>';
+    expect(await solve('own', error), ['error bad']);
+    final list = await solve('other', error);
+    expect(list, hasLength(2));
+    expect(
+      list.last,
+      allOf(
+        startsWith('warning'),
+        contains('3.0.0 (other)'),
+        contains('3.0.0 (own)'),
+      ),
+    );
+  });
+
   test('zip', () {
     final a = {
       'p/m.cmpl': utf8.encode('var:'),
@@ -452,4 +567,13 @@ void main() {
       expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
     });
   }, skip: url == null ? 'CMPL_TEST_SERVER is not set' : false);
+}
+
+/// a cmpl of this computer that only knows its version
+class _Cmpl extends LocalBackend {
+  final String _version;
+  _Cmpl(this._version) : super(null);
+
+  @override
+  Future<String?> version() async => _version;
 }
