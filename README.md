@@ -107,6 +107,14 @@ The macOS app comes as a `.dmg` to drag it to Applications, CMPL as a `.zip`. Wi
 | `MACOS_SIGN_IDENTITY` | `Developer ID Application: <name> (<team id>)` |
 | `NOTARY_KEY`, `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID` | API key of App Store Connect (`AuthKey_….p8`, base64), its key id and issuer id |
 
+### Releases
+
+The packages are published as releases on GitHub: Cmpl Studio in this repository, CMPL in Cmpl2, pyCMPL in pyCmpl. The files of Cmpl Studio and CMPL have no version in their names, so links to `releases/latest/download/<file>` stay valid.
+
+1. Build all four systems with "Desktop builds" and test the packages.
+2. `tool/draftRelease.py studio --run <numbers of the runs> --tag v1.0.0 --notes notes.md`, likewise `cmpl` and `pycmpl` with `--commit`. It checks that the runs have the packages of all systems and creates a draft, which nobody else sees.
+3. Check the draft on GitHub and publish it there, as the latest release and not as a pre-release.
+
 ## macOS permissions
 
 - **Excel:** neither Cmpl Studio nor `cmpl` (branch DevCmpl3) needs Excel for `%xlsdata`. An older `cmpl` started in a terminal reads it via xlwings, which controls Microsoft Excel with Apple Events.
