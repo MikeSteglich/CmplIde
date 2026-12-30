@@ -67,7 +67,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: MikeSteglich/Cmpl2
-          ref: DevCmpl3
+          ref: claude/project-thread-d2h6et
           path: Cmpl2
       - uses: actions/setup-python@v5
         with:
