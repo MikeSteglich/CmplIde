@@ -654,8 +654,9 @@ class MainScreenState extends State<MainScreen> {
     if (written.isNotEmpty) {
       final folder = state.diskFolder;
       note('web.written', {
-        'files': [for (final n in written) folder == null ? n : '$folder/$n']
-            .join(', '),
+        'files': [
+          for (final n in written) folder == null ? n : '$folder/$n',
+        ].join(', '),
       });
     } else if (unplaced) {
       note('web.savedBrowser');
@@ -2512,8 +2513,9 @@ class MainScreenState extends State<MainScreen> {
           ],
           if (state.recent.isNotEmpty) ...[
             Text(
-              s(state.store == null ? 'recent.projects' : 'web.projects')
-                  .toUpperCase(),
+              s(
+                state.store == null ? 'recent.projects' : 'web.projects',
+              ).toUpperCase(),
               style: Ui.sectionLabel,
             ),
             const SizedBox(height: 4),

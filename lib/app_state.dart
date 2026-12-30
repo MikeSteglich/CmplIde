@@ -603,9 +603,9 @@ class AppState extends ChangeNotifier {
   /// whether the new model has files that would be lost
   Future<bool> hasNewFiles() async =>
       untitled &&
-      (await files.list(directory!))
-              .where((n) => kindOfFile(n) != FileKind.other)
-              .length >
+      (await files.list(
+            directory!,
+          )).where((n) => kindOfFile(n) != FileKind.other).length >
           1;
 
   /// removes the folder of a model that was never saved
