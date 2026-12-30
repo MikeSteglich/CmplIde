@@ -68,3 +68,8 @@ void guardPage(bool Function() unsaved) => web.window.addEventListener(
     if (unsaved()) e.preventDefault();
   }).toJS,
 );
+
+void setPageLook(bool dark) => web.document.documentElement!.setAttribute(
+  'data-look',
+  dark ? 'dark' : 'light',
+);

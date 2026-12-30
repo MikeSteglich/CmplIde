@@ -6,12 +6,51 @@
   <meta name="description" content="Cmpl Studio - editing and solving CMPL models">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Cmpl Studio">
+  <!-- iPad and iPhone: the page starts below the status bar. Read only when the app is added to the home screen -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
   <link rel="icon" type="image/png" href="favicon.png">
   <title>Cmpl Studio</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    /* From iOS and iPadOS 26 on the top of an app on the home screen is blurred, unless something fixed with a colour
+       of its own lies there: more than 10px high and as wide as the page. WebKit takes the colour from the style, so
+       background-clip: text keeps it, but paints nothing - the menu bar stays visible and in its place.
+       Colours: Ui.menuBar in lib/ui/theme.dart. */
+    #status-bar-band { display: none; }
+    @media (display-mode: standalone) {
+      @supports (-webkit-touch-callout: none) {
+        #status-bar-band {
+          display: block;
+          position: fixed;
+          top: 0;
+          left: 0;
+          right: 0;
+          height: 12px;
+          z-index: 2147483647;
+          pointer-events: none;
+          background-color: #f1f3f6;
+          -webkit-background-clip: text;
+          background-clip: text;
+        }
+        :root[data-look="dark"] #status-bar-band { background-color: #25292f; }
+      }
+    }
+  </style>
+  <script>
+    // look for the band above before the app has started, then setPageLook in lib/backend/browser_web.dart sets it
+    (function () {
+      var look;
+      try { look = JSON.parse(localStorage.getItem('flutter.look')); } catch (e) { /* as the system */ }
+      if (look !== 'dark' && look !== 'light') {
+        look = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      document.documentElement.dataset.look = look;
+    })();
+  </script>
 </head>
 <body>
+  <div id="status-bar-band" aria-hidden="true"></div>
   <!-- Excel data, the same C++ library as in cmpl: tool/buildWasm.sh -->
   <script src="xlsdata.js"></script>
   <script src="flutter_bootstrap.js" async></script>

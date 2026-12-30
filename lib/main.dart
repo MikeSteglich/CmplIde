@@ -149,8 +149,12 @@ class _CmplStudioState extends State<CmplStudio> with WindowListener {
     home: MainScreen(key: _screen, state: widget.state, system: widget.system),
   );
 
-  /// title bar of the window
+  /// title bar of the window, in the browser the colour of the page
   void _setLook(Brightness b) {
-    if (!kIsWeb) windowManager.setBrightness(b);
+    if (kIsWeb) {
+      setPageLook(dark: b == Brightness.dark);
+    } else {
+      windowManager.setBrightness(b);
+    }
   }
 }
