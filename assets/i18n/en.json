@@ -24,6 +24,8 @@
  "about.license": "License",
  "about.pyCmpl": "Interface for Python, a separate package that includes CMPL",
  "about.licenses": "All licenses",
+ "about.thanksTitle": "Thanks",
+ "about.thanks": "Many thanks to Katrin Kampe for valuable suggestions and testing.",
  "help": "Short help",
  "help.search": "Search the help",
  "help.none": "No topic contains this text.",
