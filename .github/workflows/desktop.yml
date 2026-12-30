@@ -267,7 +267,7 @@ jobs:
 
       # the end of the output beside the run, readable without opening the log
       - name: Show the error
-        if: failure()
+        if: failure() || cancelled()
         env:
           PYTHONIOENCODING: utf-8
         run: python3 CmplIde/.github/show_error.py || python CmplIde/.github/show_error.py
