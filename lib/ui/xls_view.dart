@@ -476,7 +476,7 @@ class _XlsViewState extends State<XlsView> {
             onSelected: onSelected,
             itemBuilder: (_) => [
               for (final i in items)
-                PopupMenuItem(value: i, height: 36, child: Text(i)),
+                PopupMenuItem(value: i, height: Ui.menuItem, child: Text(i)),
             ],
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),

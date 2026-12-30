@@ -85,8 +85,23 @@ class MainScreenState extends State<MainScreen> {
 
   AppState get state => widget.state;
   Strings get s => state.strings;
-  bool get _mac => defaultTargetPlatform == TargetPlatform.macOS;
-  bool get _systemMenu => _mac && !kIsWeb;
+
+  /// keys with Cmd, also on the keyboard of an iPad
+  bool get _mac => switch (defaultTargetPlatform) {
+    TargetPlatform.macOS || TargetPlatform.iOS => true,
+    _ => false,
+  };
+  bool get _systemMenu =>
+      defaultTargetPlatform == TargetPlatform.macOS && !kIsWeb;
+
+  /// has the focus when nothing in the window has it, so that the keys of the menus work
+  final _window = FocusNode();
+
+  void _toggleResults() {
+    // a hidden editor must not take any keys
+    if (!state.fullResults) _window.requestFocus();
+    state.toggleResults();
+  }
 
   @override
   void initState() {
@@ -103,6 +118,7 @@ class MainScreenState extends State<MainScreen> {
   @override
   void dispose() {
     _lifecycle.dispose();
+    _window.dispose();
     super.dispose();
   }
 
@@ -1504,7 +1520,7 @@ class MainScreenState extends State<MainScreen> {
 
   /// opens the manual of CMPL, null: there is none
   VoidCallback? get _manual => widget.system != null
-      ? () => _try(() => _openManual(cmplManual))
+      ? () => _try(_openManual)
       : _webManual
       ? () => _try(
           () => launchUrl(
@@ -1514,8 +1530,8 @@ class MainScreenState extends State<MainScreen> {
         )
       : null;
 
-  Future<void> _openManual(String name) async {
-    final ok = await widget.system!.openManual(name);
+  Future<void> _openManual() async {
+    final ok = await widget.system!.openManual(cmplManual);
     if (!ok && mounted) showNote(context, s('manual.missing'));
   }
 
@@ -1691,6 +1707,11 @@ class MainScreenState extends State<MainScreen> {
               state.directory == null ? null : state.toggleSidebar,
               _key(LogicalKeyboardKey.keyB),
             ),
+            Command(
+              s(state.fullResults ? 'view.halfResults' : 'view.fullResults'),
+              state.directory == null ? null : _toggleResults,
+              _key(LogicalKeyboardKey.keyE),
+            ),
           ],
           [
             for (final m in ThemeMode.values)
@@ -1727,8 +1748,6 @@ class MainScreenState extends State<MainScreen> {
               const SingleActivator(LogicalKeyboardKey.f6),
             ),
           ],
-          if (system?.openShell case final Future<void> Function() shell)
-            [Command(s('terminal'), () => _try(shell))],
         ],
       ),
       (
@@ -1741,11 +1760,6 @@ class MainScreenState extends State<MainScreen> {
               const SingleActivator(LogicalKeyboardKey.f1),
             ),
             if (_manual case final open?) Command(s('manual'), open),
-            if (system != null)
-              Command(
-                s('manual.py'),
-                () => _try(() => _openManual(pyCmplManual)),
-              ),
           ],
           if (!_systemMenu)
             [Command(s('about'), () => showAbout(context, state))],
@@ -1793,7 +1807,10 @@ class MainScreenState extends State<MainScreen> {
                 if (k.alt) 'Option',
                 k.trigger.keyLabel,
               ].join('+'),
-              style: TextStyle(fontSize: 12, color: Ui.textSecondary),
+              style: TextStyle(
+                fontSize: 12,
+                color: c.action == null ? Ui.faint : Ui.textSecondary,
+              ),
             ),
             _ => null,
           },
@@ -1833,6 +1850,7 @@ class MainScreenState extends State<MainScreen> {
       child: TextButton.icon(
         style: TextButton.styleFrom(
           foregroundColor: Ui.text,
+          textStyle: Ui.menuText,
           padding: const EdgeInsets.symmetric(horizontal: 8),
         ),
         icon: const Icon(Icons.language, size: 18),
@@ -1899,7 +1917,7 @@ class MainScreenState extends State<MainScreen> {
         ],
         child: CallbackShortcuts(
           bindings: keys,
-          child: Focus(autofocus: true, child: child),
+          child: Focus(autofocus: true, focusNode: _window, child: child),
         ),
       );
     }
@@ -1911,7 +1929,7 @@ class MainScreenState extends State<MainScreen> {
           DecoratedBox(
             position: DecorationPosition.foreground,
             decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: Ui.inputBorder)),
+              border: Border(bottom: BorderSide(color: Ui.border)),
             ),
             child: Row(
               children: [
@@ -1921,6 +1939,10 @@ class MainScreenState extends State<MainScreen> {
                       elevation: WidgetStatePropertyAll(0),
                       backgroundColor: WidgetStatePropertyAll(Ui.menuBar),
                       shape: WidgetStatePropertyAll(RoundedRectangleBorder()),
+                      minimumSize: WidgetStatePropertyAll(Size.zero),
+                      padding: WidgetStatePropertyAll(
+                        EdgeInsets.symmetric(horizontal: 4),
+                      ),
                     ),
                     children: [
                       for (final (label, groups) in menus)
@@ -1940,7 +1962,9 @@ class MainScreenState extends State<MainScreen> {
             ),
           ),
           // the keys work from the start, in the browser F5 would load the page again
-          Expanded(child: Focus(autofocus: true, child: child)),
+          Expanded(
+            child: Focus(autofocus: true, focusNode: _window, child: child),
+          ),
         ],
       ),
     );
@@ -1972,6 +1996,7 @@ class MainScreenState extends State<MainScreen> {
                         final low = state
                             .size('results', 280)
                             .clamp(90.0, max<double>(90, size.maxHeight - 200));
+                        final full = state.fullResults;
                         return Row(
                           children: [
                             if (state.sidebar) ...[
@@ -1987,21 +2012,42 @@ class MainScreenState extends State<MainScreen> {
                               ),
                             ],
                             Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                              child: Stack(
+                                fit: StackFit.expand,
                                 children: [
-                                  Expanded(child: _document()),
-                                  _Splitter(
-                                    Axis.horizontal,
-                                    size: low,
-                                    after: true,
-                                    onMove: (d) => state.setSize('results', d),
-                                    onReset: () =>
-                                        state.setSize('results', 280),
+                                  // hidden below the results it keeps its place in the text
+                                  Offstage(
+                                    offstage: full,
+                                    child: ExcludeFocus(
+                                      excluding: full,
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          Expanded(child: _document()),
+                                          _Splitter(
+                                            Axis.horizontal,
+                                            size: low,
+                                            after: true,
+                                            onMove: (d) =>
+                                                state.setSize('results', d),
+                                            onReset: () =>
+                                                state.setSize('results', 280),
+                                          ),
+                                          SizedBox(height: low),
+                                        ],
+                                      ),
+                                    ),
                                   ),
-                                  SizedBox(
-                                    height: low,
-                                    child: ResultsPanel(state: state),
+                                  Positioned(
+                                    left: 0,
+                                    right: 0,
+                                    bottom: 0,
+                                    height: full ? size.maxHeight : low,
+                                    child: ResultsPanel(
+                                      state: state,
+                                      onFull: _toggleResults,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -2037,8 +2083,6 @@ class MainScreenState extends State<MainScreen> {
               ? null
               : () => _solve(checkOnly: true),
         ),
-        if (system?.openShell case final Future<void> Function() shell)
-          Command(s('terminal'), () => _try(shell)),
       ],
       [
         Command.menu(s('settings.language'), [_languages]),
@@ -2056,6 +2100,7 @@ class MainScreenState extends State<MainScreen> {
           : TextButton.icon(
               style: TextButton.styleFrom(
                 foregroundColor: Ui.text,
+                textStyle: Ui.menuText,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
               ),
               icon: Icon(icon, size: 18),
@@ -2109,12 +2154,12 @@ class MainScreenState extends State<MainScreen> {
                 itemBuilder: (_) => [
                   PopupMenuItem(
                     value: _openFolder,
-                    height: 36,
+                    height: Ui.menuItem,
                     child: Text(s('file.openFolder')),
                   ),
                   PopupMenuItem(
                     value: _openModel,
-                    height: 36,
+                    height: Ui.menuItem,
                     child: Text(s('file.open')),
                   ),
                   if (state.recent.any((r) => r != state.directory)) ...[
@@ -2137,7 +2182,7 @@ class MainScreenState extends State<MainScreen> {
                   ))
                     PopupMenuItem(
                       value: () => _openRecent(r),
-                      height: 36,
+                      height: Ui.menuItem,
                       child: Tooltip(message: r, child: Text(p.basename(r))),
                     ),
                 ],
@@ -2157,7 +2202,7 @@ class MainScreenState extends State<MainScreen> {
                         state.projectName,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 14,
+                          fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),
                       ),

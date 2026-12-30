@@ -110,6 +110,7 @@ Future<void> showAbout(BuildContext context, AppState state) async {
                 [(s('about.author'), 'Mike Steglich')],
                 'GPL-3.0',
                 '$_github/pyCmpl',
+                s('about.pyCmpl'),
               ),
               ...part(
                 'CmplServer',
@@ -120,6 +121,13 @@ Future<void> showAbout(BuildContext context, AppState state) async {
                 'AGPL-3.0-or-later',
                 '$_github/CmplServer',
               ),
+              const SizedBox(height: 16),
+              Text(
+                s('about.thanksTitle'),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 6),
+              text(s('about.thanks')),
               const SizedBox(height: 16),
               Text(
                 '© 2026 Mike Steglich, Technische Hochschule Wildau',

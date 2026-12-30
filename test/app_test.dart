@@ -287,11 +287,16 @@ void main() {
       expect(state.isOutdated(), isFalse);
       final before = state.solutions!.solutions.single.value;
       await shot(t, '3-solution');
+      // the views are in a list, on this width there is no room for them side by side
+      await t.tap(find.text('Tabelle'));
+      await t.pumpAndSettle();
       await t.tap(find.textContaining('Nebenbedingungen ('));
-      await t.pump();
+      await t.pumpAndSettle();
       await shot(t, '4-constraints');
+      await t.tap(find.textContaining('Nebenbedingungen ('));
+      await t.pumpAndSettle();
       await t.tap(find.text('Zielfunktion und Statistik'));
-      await t.pump();
+      await t.pumpAndSettle();
       for (final text in [
         'costs',
         'Minimieren',
@@ -525,7 +530,63 @@ void main() {
     }
     expect(find.textContaining('Coliop'), findsNothing);
     expect(find.text('Claude (Anthropic)'), findsNWidgets(2));
+    expect(find.textContaining('Katrin Kampe'), findsOneWidget);
     await shot(t, 'about');
+    await finish(t);
+  });
+
+  testWidgets('results over the full height', (t) async {
+    await start(t);
+    if (home != null) await t.runAsync(state.solve);
+    await finish(t);
+    state.showTab(ResultTab.solution);
+    await t.pump();
+    double low() => t.getSize(find.byType(ResultsPanel)).height;
+    final editor = find.byType(CodeEditor);
+    final height = low();
+    await t.tap(editor);
+    await t.pump(const Duration(milliseconds: 500));
+    await t.tap(find.byTooltip('Ergebnisse groß anzeigen'));
+    await t.pump();
+    expect(low(), greaterThan(height + 200));
+    expect(editor, findsNothing);
+    expect(
+      find.byTooltip('Modell wieder anzeigen').hitTestable(),
+      findsOneWidget,
+    );
+    await shot(t, 'results-full');
+    // keys do not reach the hidden text, those of the menus still work
+    final text = state.current!.text;
+    await t.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await t.pump();
+    expect(state.current!.text, text);
+    Future<void> press() async {
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyE);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pump();
+    }
+
+    if (!Platform.isMacOS) {
+      await press();
+      expect((low(), state.fullResults), (height, false));
+      await press();
+      expect(state.fullResults, isTrue);
+    }
+    // the place of a message is in the model
+    await t.runAsync(() => state.open(state.model!));
+    await t.pump();
+    expect((low(), editor.evaluate().length), (height, 1));
+    for (final width in [640.0, 900.0, 1100.0, 1366.0, 1700.0]) {
+      t.view.physicalSize = Size(width, 700);
+      for (final tab in ResultTab.values) {
+        state.showTab(tab);
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull, reason: '$tab, width $width');
+        if (tab == ResultTab.solution)
+          await shot(t, 'results-${width.toInt()}');
+      }
+    }
     await finish(t);
   });
 

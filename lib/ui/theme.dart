@@ -11,7 +11,7 @@ abstract final class Ui {
 
   static Color get background => _c(0xFFF4F5F7, 0xFF16181C);
   static Color get surface => _c(0xFFFFFFFF, 0xFF1E2126);
-  static Color get menuBar => _c(0xFFE9ECF1, 0xFF2B3038);
+  static Color get menuBar => _c(0xFFF1F3F6, 0xFF25292F);
   static Color get menu => _c(0xFFFFFFFF, 0xFF2B3038);
   static Color get surfaceAlt => _c(0xFFF7F8FA, 0xFF262A31);
   static Color get border => _c(0xFFE2E5EA, 0xFF363C45);
@@ -49,6 +49,22 @@ abstract final class Ui {
   }
 
   static const radius = 6.0;
+
+  /// tablets and phones, also in their browsers: menus are used with the finger
+  static bool get touch => switch (defaultTargetPlatform) {
+    TargetPlatform.iOS || TargetPlatform.android => true,
+    _ => false,
+  };
+
+  /// height of an entry in a menu
+  static double get menuItem => touch ? 40 : 30;
+
+  /// text of menus and of the toolbar, without a colour: buttons grey it out themselves
+  static const menuText = TextStyle(
+    fontSize: 13,
+    fontWeight: FontWeight.w400,
+    letterSpacing: 0,
+  );
   static TextStyle get small => TextStyle(fontSize: 12, color: textSecondary);
   static TextStyle get sectionLabel => TextStyle(
     fontSize: 11,
@@ -74,6 +90,11 @@ ThemeData buildTheme() {
   final shape = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(Ui.radius),
   );
+  final menuShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(Ui.radius),
+    side: BorderSide(color: Ui.border),
+  );
+  const menuShadow = Color(0x66000000);
   const size = Size(0, 34);
   const padding = EdgeInsets.symmetric(horizontal: 14);
   final base =
@@ -132,10 +153,38 @@ ThemeData buildTheme() {
       style: MenuStyle(
         backgroundColor: WidgetStatePropertyAll(Ui.menu),
         surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
-        shadowColor: const WidgetStatePropertyAll(Colors.black),
-        elevation: const WidgetStatePropertyAll(8),
-        side: WidgetStatePropertyAll(BorderSide(color: Ui.inputBorder)),
+        shadowColor: const WidgetStatePropertyAll(menuShadow),
+        elevation: const WidgetStatePropertyAll(4),
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(vertical: 4),
+        ),
+        side: WidgetStatePropertyAll(BorderSide(color: Ui.border)),
         shape: WidgetStatePropertyAll(shape),
+      ),
+    ),
+    // entries of the menus, submenus included
+    menuButtonTheme: MenuButtonThemeData(
+      style: MenuItemButton.styleFrom(
+        minimumSize: Size(64, Ui.menuItem),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        textStyle: Ui.menuText,
+        foregroundColor: Ui.text,
+        iconColor: Ui.textSecondary,
+        iconSize: 18,
+        visualDensity: VisualDensity.standard,
+      ),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: Ui.menu,
+      surfaceTintColor: Colors.transparent,
+      shadowColor: menuShadow,
+      elevation: 4,
+      shape: menuShape,
+      menuPadding: const EdgeInsets.symmetric(vertical: 4),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (states) => Ui.menuText.copyWith(
+          color: states.contains(WidgetState.disabled) ? Ui.faint : Ui.text,
+        ),
       ),
     ),
     tooltipTheme: TooltipThemeData(

@@ -30,7 +30,7 @@ for f in glob.glob(os.path.join(root, "CmplIde/.dart_tool/hooks_runner/**/stderr
     if text:
         show("Native library", text[-6000:])
 
-for home in glob.glob(os.path.join(root, "Cmpl2/dist/build/*/Cmpl2")):
+for home in glob.glob(os.path.join(root, "Cmpl2/dist/build/*/CmplStudio")):
     binary = os.path.join(home, "bin", "cmpl.exe")
     if not os.path.exists(binary):
         continue

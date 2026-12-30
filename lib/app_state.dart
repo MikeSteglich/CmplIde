@@ -134,6 +134,13 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// whether solution, messages and output take the place of the model; opening a file ends it
+  bool fullResults = false;
+  void toggleResults() {
+    fullResults = !fullResults;
+    notifyListeners();
+  }
+
   void setSize(String key, double v) {
     prefs.setDouble(key, v);
     notifyListeners();
@@ -1211,6 +1218,7 @@ class AppState extends ChangeNotifier {
     final b = await openBook(name);
     if (dir != directory) return;
     currentBook = b;
+    fullResults = false;
     await _remember(dir, name);
     notifyListeners();
   }
@@ -1231,6 +1239,7 @@ class AppState extends ChangeNotifier {
     }
     current = d;
     currentBook = null;
+    fullResults = false;
     await _remember(dir, name);
     if (d.kind == FileKind.model) {
       model = name;

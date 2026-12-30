@@ -62,13 +62,14 @@ La version web fonctionne comme l’application. Ces points sont différents :
 - **Résoudre (F5)** utilise le modèle tel qu’il est dans la fenêtre, même s’il n’est pas encore enregistré.
 - **Vérifier le modèle (F7)** cherche seulement les erreurs d’écriture.
 - **Annuler (F6)** arrête le calcul.
-- **Ouvrir un terminal avec CMPL** (menu « Modèle ») ouvre un terminal dans lequel vous pouvez utiliser directement la commande `cmpl` et pyCMPL. Cette fonction existe sous Windows, macOS et Linux, pas dans le navigateur. Vous devez installer Python vous-même.
 
 ## Résultats
 
 - **Solution :** valeur de la fonction objectif, variables et contraintes. Les tableaux peuvent être copiés et collés dans Excel.
 - **Messages :** erreurs et avertissements. Un clic mène à la ligne du modèle.
 - **Sortie :** texte de CMPL et du solveur, y compris celui de `echo`.
+
+Sur les petits écrans, la flèche à droite affiche les résultats sur toute la hauteur, un second clic fait revenir le modèle.
 
 ## Colonnes
 
@@ -185,7 +186,7 @@ Donnez toujours à ces variables une borne inférieure et une borne supérieure.
 
 ## Modèles quadratiques et non linéaires
 
-Les produits, les quotients, les puissances et les fonctions comme `sqrt`, `exp`, `ln` ou `sin` sont aussi possibles avec des variables. CMPL choisit alors le solveur SCIP.
+Les produits, les quotients, les puissances et les fonctions comme `sqrt`, `exp`, `ln` ou `sin` sont aussi possibles avec des variables. CMPL choisit alors le solveur SCIP. À partir de la version 14, Gurobi peut aussi résoudre des modèles non linéaires. Choisissez-le pour cela avec `%solver gurobi`.
 
 ```run 4
 var:
@@ -260,6 +261,15 @@ Vous choisissez un autre solveur en haut, à côté de « Résoudre », ou dans
 - **Autres solveurs :** Vous configurez CBC, GLPK, CPLEX et Gurobi dans les paramètres s’ils sont installés sur l’ordinateur. Ce n’est pas possible dans la version web.
 - **Serveur CMPL :** Dans les paramètres, vous pouvez choisir de calculer sur un serveur. Il vous faut pour cela son adresse et une clé API. La version web calcule toujours sur le serveur.
 
+# apart | CMPL et pyCMPL séparément
+
+Cmpl Studio contient CMPL et les solveurs, vous n’avez rien d’autre à installer. Pour la ligne de commande et pour Python, il existe deux paquets séparés :
+
+- **CMPL** résout des modèles avec la commande `cmpl` dans un terminal ou dans des scripts : [github.com/MikeSteglich/Cmpl2](https://github.com/MikeSteglich/Cmpl2)
+- **pyCMPL** relie Python à CMPL. Vous l’installez avec `pip`, CMPL y est inclus : [github.com/MikeSteglich/pyCmpl](https://github.com/MikeSteglich/pyCmpl)
+
+Les modèles, CmplData et XlsData sont partout les mêmes. Seul Cmpl Studio peut lire un paquet CMPL (`.cmplz`) ; pour les autres programmes, exportez les fichiers un par un.
+
 # errors | Erreurs fréquentes
 
 - **« symbol is not defined » :** Un nom n’est pas connu. Vérifiez l’orthographe, y compris les majuscules et les minuscules. Un paramètre doit être défini avant d’être utilisé.
@@ -284,5 +294,6 @@ Utilisez Cmd sur Mac, et Ctrl sous Windows et Linux.
 | Cmd/Ctrl + F | Rechercher |
 | Cmd/Ctrl + L | Aller à la ligne |
 | Cmd/Ctrl + B | Afficher et masquer la barre latérale |
+| Cmd/Ctrl + E | Agrandir les résultats, afficher à nouveau le modèle |
 | Cmd/Ctrl + plus, moins, 0 | Agrandir, réduire, taille réelle |
 | Cmd/Ctrl + virgule | Paramètres |
