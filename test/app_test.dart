@@ -1158,6 +1158,11 @@ void main() {
     await tap(find.text('Info zur Lösung'));
     expect(name, findsNothing);
     await t.enterText(cells, 'B16');
+    expect(
+      t.getCenter(find.byKey(const ValueKey('xls.info'))).dy,
+      lessThan(t.getCenter(cells).dy),
+      reason: 'what is written comes before the cell',
+    );
     await tap(find.byKey(const ValueKey('xls.info')));
     await shot(t, '22-info');
     await tap(find.text('objStatus'));

@@ -793,7 +793,18 @@ class _XlsViewState extends State<XlsView> {
           value: draft.first,
           onChanged: (v) => choose(() => draft.first = v),
         ),
-      if (!draft.isInfo)
+      if (draft.isInfo)
+        ElementFields.row(
+          s('xls.what'),
+          KeyField(
+            key: const ValueKey('xls.info'),
+            value: draft.info,
+            tooltip: s('xls.what'),
+            keys: {for (final k in xlsInfos) k: s('xls.info.$k')},
+            onChanged: (v) => choose(() => draft.info = v),
+          ),
+        )
+      else
         field(
           s('xls.name'),
           draft.name,
@@ -840,24 +851,16 @@ class _XlsViewState extends State<XlsView> {
           value: _setsOf(draft, plan),
           onChanged: (v) => choose(() => draft.sets = v),
         ),
-      if (!draft.input && !draft.raw)
+      if (!draft.input && !draft.raw && !draft.isInfo)
         ElementFields.row(
           s('xls.what'),
-          draft.isInfo
-              ? KeyField(
-                  key: const ValueKey('xls.info'),
-                  value: draft.info,
-                  tooltip: s('xls.what'),
-                  keys: {for (final k in xlsInfos) k: s('xls.info.$k')},
-                  onChanged: (v) => choose(() => draft.info = v),
-                )
-              : KeyField(
-                  key: const ValueKey('xls.attribute'),
-                  value: draft.attribute,
-                  tooltip: s('xls.what'),
-                  keys: {for (final k in xlsAttributes) k: s('xls.attr.$k')},
-                  onChanged: (v) => choose(() => draft.attribute = v),
-                ),
+          KeyField(
+            key: const ValueKey('xls.attribute'),
+            value: draft.attribute,
+            tooltip: s('xls.what'),
+            keys: {for (final k in xlsAttributes) k: s('xls.attr.$k')},
+            onChanged: (v) => choose(() => draft.attribute = v),
+          ),
         ),
       if (draft.error != null)
         Padding(
