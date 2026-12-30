@@ -108,6 +108,8 @@
  "view.smaller": "Zoom arrière",
  "view.hideSidebar": "Masquer la barre latérale",
  "view.showSidebar": "Afficher la barre latérale",
+ "view.fullResults": "Agrandir les résultats",
+ "view.halfResults": "Afficher à nouveau le modèle",
  "view.normal": "Taille réelle",
  "view.table": "Tableau",
  "view.text": "Texte",

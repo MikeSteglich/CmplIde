@@ -69,6 +69,8 @@ The web version works like the application. These points are different:
 - **Messages:** errors and warnings. A click leads to the line in the model.
 - **Output:** text of CMPL and the solver, also that of `echo`.
 
+On small screens, the arrow on the right shows the results over the full height, a second click brings the model back.
+
 ## Columns
 
 | Value | Value of the variable or of the left-hand side of a constraint |
@@ -292,5 +294,6 @@ Use Cmd on the Mac, and Ctrl on Windows and Linux.
 | Cmd/Ctrl + F | Find |
 | Cmd/Ctrl + L | Go to line |
 | Cmd/Ctrl + B | Show and hide the sidebar |
+| Cmd/Ctrl + E | Enlarge the results, show the model again |
 | Cmd/Ctrl + plus, minus, 0 | Larger, smaller, actual size |
 | Cmd/Ctrl + comma | Settings |

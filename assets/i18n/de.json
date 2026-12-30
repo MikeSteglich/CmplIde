@@ -108,6 +108,8 @@
  "view.smaller": "Verkleinern",
  "view.hideSidebar": "Seitenleiste ausblenden",
  "view.showSidebar": "Seitenleiste einblenden",
+ "view.fullResults": "Ergebnisse groß anzeigen",
+ "view.halfResults": "Modell wieder anzeigen",
  "view.normal": "Originalgröße",
  "view.table": "Tabelle",
  "view.text": "Text",

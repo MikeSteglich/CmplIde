@@ -94,6 +94,15 @@ class MainScreenState extends State<MainScreen> {
   bool get _systemMenu =>
       defaultTargetPlatform == TargetPlatform.macOS && !kIsWeb;
 
+  /// has the focus when nothing in the window has it, so that the keys of the menus work
+  final _window = FocusNode();
+
+  void _toggleResults() {
+    // a hidden editor must not take any keys
+    if (!state.fullResults) _window.requestFocus();
+    state.toggleResults();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -109,6 +118,7 @@ class MainScreenState extends State<MainScreen> {
   @override
   void dispose() {
     _lifecycle.dispose();
+    _window.dispose();
     super.dispose();
   }
 
@@ -1697,6 +1707,11 @@ class MainScreenState extends State<MainScreen> {
               state.directory == null ? null : state.toggleSidebar,
               _key(LogicalKeyboardKey.keyB),
             ),
+            Command(
+              s(state.fullResults ? 'view.halfResults' : 'view.fullResults'),
+              state.directory == null ? null : _toggleResults,
+              _key(LogicalKeyboardKey.keyE),
+            ),
           ],
           [
             for (final m in ThemeMode.values)
@@ -1902,7 +1917,7 @@ class MainScreenState extends State<MainScreen> {
         ],
         child: CallbackShortcuts(
           bindings: keys,
-          child: Focus(autofocus: true, child: child),
+          child: Focus(autofocus: true, focusNode: _window, child: child),
         ),
       );
     }
@@ -1947,7 +1962,9 @@ class MainScreenState extends State<MainScreen> {
             ),
           ),
           // the keys work from the start, in the browser F5 would load the page again
-          Expanded(child: Focus(autofocus: true, child: child)),
+          Expanded(
+            child: Focus(autofocus: true, focusNode: _window, child: child),
+          ),
         ],
       ),
     );
@@ -1979,6 +1996,7 @@ class MainScreenState extends State<MainScreen> {
                         final low = state
                             .size('results', 280)
                             .clamp(90.0, max<double>(90, size.maxHeight - 200));
+                        final full = state.fullResults;
                         return Row(
                           children: [
                             if (state.sidebar) ...[
@@ -1994,21 +2012,42 @@ class MainScreenState extends State<MainScreen> {
                               ),
                             ],
                             Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                              child: Stack(
+                                fit: StackFit.expand,
                                 children: [
-                                  Expanded(child: _document()),
-                                  _Splitter(
-                                    Axis.horizontal,
-                                    size: low,
-                                    after: true,
-                                    onMove: (d) => state.setSize('results', d),
-                                    onReset: () =>
-                                        state.setSize('results', 280),
+                                  // hidden below the results it keeps its place in the text
+                                  Offstage(
+                                    offstage: full,
+                                    child: ExcludeFocus(
+                                      excluding: full,
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          Expanded(child: _document()),
+                                          _Splitter(
+                                            Axis.horizontal,
+                                            size: low,
+                                            after: true,
+                                            onMove: (d) =>
+                                                state.setSize('results', d),
+                                            onReset: () =>
+                                                state.setSize('results', 280),
+                                          ),
+                                          SizedBox(height: low),
+                                        ],
+                                      ),
+                                    ),
                                   ),
-                                  SizedBox(
-                                    height: low,
-                                    child: ResultsPanel(state: state),
+                                  Positioned(
+                                    left: 0,
+                                    right: 0,
+                                    bottom: 0,
+                                    height: full ? size.maxHeight : low,
+                                    child: ResultsPanel(
+                                      state: state,
+                                      onFull: _toggleResults,
+                                    ),
                                   ),
                                 ],
                               ),

@@ -108,6 +108,8 @@
  "view.smaller": "Reducir",
  "view.hideSidebar": "Ocultar la barra lateral",
  "view.showSidebar": "Mostrar la barra lateral",
+ "view.fullResults": "Ampliar los resultados",
+ "view.halfResults": "Mostrar de nuevo el modelo",
  "view.normal": "Tamaño real",
  "view.table": "Tabla",
  "view.text": "Texto",

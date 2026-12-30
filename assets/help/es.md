@@ -69,6 +69,8 @@ La versión web funciona como la aplicación. Estos puntos son diferentes:
 - **Mensajes:** errores y advertencias. Un clic lleva a la línea del modelo.
 - **Salida:** texto de CMPL y del solver, también el de `echo`.
 
+En pantallas pequeñas, la flecha de la derecha muestra los resultados en toda la altura, un segundo clic recupera el modelo.
+
 ## Columnas
 
 | Valor | Valor de la variable o del lado izquierdo de una restricción |
@@ -292,5 +294,6 @@ En Mac se usa Cmd, en Windows y Linux Ctrl.
 | Cmd/Ctrl + F | Buscar |
 | Cmd/Ctrl + L | Ir a la línea |
 | Cmd/Ctrl + B | Mostrar y ocultar la barra lateral |
+| Cmd/Ctrl + E | Ampliar los resultados, mostrar de nuevo el modelo |
 | Cmd/Ctrl + más, menos, 0 | Ampliar, reducir, tamaño real |
 | Cmd/Ctrl + coma | Ajustes |
