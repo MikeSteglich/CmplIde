@@ -69,6 +69,8 @@ Die Web-Version funktioniert wie das Programm. Diese Punkte sind anders:
 - **Meldungen:** Fehler und Warnungen. Ein Klick führt zur Zeile im Modell.
 - **Ausgabe:** Text von CMPL und dem Solver, auch der von `echo`.
 
+Auf kleinen Displays zeigt der Pfeil rechts die Ergebnisse über die ganze Höhe, ein zweiter Klick holt das Modell zurück.
+
 ## Spalten
 
 | Wert | Wert der Variablen oder der linken Seite einer Nebenbedingung |
@@ -184,7 +186,7 @@ Geben Sie den Variablen dabei immer eine untere und eine obere Grenze. Ohne Gren
 
 ## Quadratische und nichtlineare Modelle
 
-Produkte, Quotienten, Potenzen und Funktionen wie `sqrt`, `exp`, `ln` oder `sin` sind auch mit Variablen möglich. CMPL wählt dafür den Solver SCIP.
+Produkte, Quotienten, Potenzen und Funktionen wie `sqrt`, `exp`, `ln` oder `sin` sind auch mit Variablen möglich. CMPL wählt dafür den Solver SCIP. Gurobi kann ab Version 14 ebenfalls nichtlineare Modelle lösen. Wählen Sie es dafür mit `%solver gurobi` aus.
 
 ```run 4
 var:
@@ -292,5 +294,6 @@ Auf dem Mac gilt Cmd, unter Windows und Linux Ctrl (Strg).
 | Cmd/Ctrl + F | Suchen |
 | Cmd/Ctrl + L | Gehe zu Zeile |
 | Cmd/Ctrl + B | Seitenleiste ein- und ausblenden |
+| Cmd/Ctrl + E | Ergebnisse groß anzeigen, Modell wieder anzeigen |
 | Cmd/Ctrl + Plus, Minus, 0 | Größer, kleiner, Originalgröße |
 | Cmd/Ctrl + Komma | Einstellungen |

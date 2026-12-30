@@ -10,21 +10,60 @@ import 'dialogs.dart';
 import 'grid.dart';
 import 'theme.dart';
 
-class ResultsPanel extends StatelessWidget {
+Widget _below(Widget header, Widget child) => Column(
+  crossAxisAlignment: CrossAxisAlignment.stretch,
+  children: [
+    header,
+    const Divider(),
+    Expanded(child: child),
+  ],
+);
+
+/// how much room the controls of the solution have
+enum _Room {
+  narrow, // a row of their own
+  medium, // in the row of the tabs, the view is chosen in a list
+  wide; // in the row of the tabs, all views side by side
+
+  static _Room of(double width) => width < 800
+      ? narrow
+      : width < 1400
+      ? medium
+      : wide;
+}
+
+/// Tabs, state of the computation and button for the full height, on small screens in one row with the controls of the
+/// solution
+class _Header extends StatelessWidget {
   final AppState state;
-  const ResultsPanel({super.key, required this.state});
+  final VoidCallback onFull;
+  final List<Widget> Function(_Room room)? controls;
+  final VoidCallback? onCopy;
+  const _Header({
+    required this.state,
+    required this.onFull,
+    this.controls,
+    this.onCopy,
+  });
 
   @override
-  Widget build(BuildContext context) {
-    final s = state.strings;
-    final n = state.messages.length + (state.failure == null ? 0 : 1);
-    return ColoredBox(
-      color: Ui.surface,
-      child: Column(
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, size) {
+      final s = state.strings;
+      final n = state.messages.length + (state.failure == null ? 0 : 1);
+      final room = _Room.of(size.maxWidth);
+      final row = controls == null
+          ? null
+          : SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(spacing: 8, children: controls!(room)),
+            );
+      final below = row != null && room == _Room.narrow;
+      return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
-            height: 38,
+            height: 40,
             child: Row(
               children: [
                 const SizedBox(width: 6),
@@ -34,23 +73,69 @@ class ResultsPanel extends StatelessWidget {
                   n == 0 ? s('tab.messages') : '${s('tab.messages')} ($n)',
                 ),
                 _tab(ResultTab.output, s('tab.output')),
-                Expanded(child: _status()),
-                const SizedBox(width: 12),
+                if (row != null && !below) ...[
+                  const SizedBox(width: 10),
+                  // the rest is for the tabs, the buttons and some of the state
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: size.maxWidth - 480),
+                    child: row,
+                  ),
+                ],
+                const SizedBox(width: 10),
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onDoubleTap: onFull,
+                    child: SizedBox.expand(child: _status()),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                if (onCopy != null && !below)
+                  IconButton(
+                    tooltip: s('solution.copy'),
+                    icon: const Icon(Icons.copy, size: 16),
+                    onPressed: onCopy,
+                  ),
+                IconButton(
+                  tooltip: s(
+                    state.fullResults ? 'view.halfResults' : 'view.fullResults',
+                  ),
+                  icon: Icon(
+                    state.fullResults
+                        ? Icons.close_fullscreen
+                        : Icons.open_in_full,
+                    size: 17,
+                    color: Ui.accent,
+                  ),
+                  onPressed: onFull,
+                ),
+                const SizedBox(width: 4),
               ],
             ),
           ),
-          const Divider(),
-          Expanded(
-            child: switch (state.tab) {
-              ResultTab.solution => SolutionView(state: state),
-              ResultTab.messages => _messages(context),
-              ResultTab.output => OutputView(state: state),
-            },
-          ),
+          if (below) ...[
+            const Divider(),
+            SizedBox(
+              height: 42,
+              child: Row(
+                children: [
+                  const SizedBox(width: 10),
+                  Expanded(child: row),
+                  if (onCopy != null)
+                    IconButton(
+                      tooltip: s('solution.copy'),
+                      icon: const Icon(Icons.copy, size: 16),
+                      onPressed: onCopy,
+                    ),
+                  const SizedBox(width: 4),
+                ],
+              ),
+            ),
+          ],
         ],
-      ),
-    );
-  }
+      );
+    },
+  );
 
   Widget _tab(ResultTab t, String label) => InkWell(
     onTap: () => state.showTab(t),
@@ -126,6 +211,27 @@ class ResultsPanel extends StatelessWidget {
     final x = state.solutions!.solutions[state.solutionIndex];
     final name = state.solutions!.objectiveName;
     return '${x.status.toLowerCase()} · ${name.isEmpty ? '' : '$name = '}${state.strings.number(x.value, decimals: 6)}';
+  }
+}
+
+class ResultsPanel extends StatelessWidget {
+  final AppState state;
+
+  /// shows the results over the full height or the model above them again
+  final VoidCallback onFull;
+  const ResultsPanel({super.key, required this.state, required this.onFull});
+
+  @override
+  Widget build(BuildContext context) {
+    final header = _Header(state: state, onFull: onFull);
+    return ColoredBox(
+      color: Ui.surface,
+      child: switch (state.tab) {
+        ResultTab.solution => SolutionView(state: state, onFull: onFull),
+        ResultTab.messages => _below(header, _messages(context)),
+        ResultTab.output => _below(header, OutputView(state: state)),
+      },
+    );
   }
 
   Widget _messages(BuildContext context) {
@@ -284,7 +390,8 @@ class _Group {
 
 class SolutionView extends StatefulWidget {
   final AppState state;
-  const SolutionView({super.key, required this.state});
+  final VoidCallback onFull;
+  const SolutionView({super.key, required this.state, required this.onFull});
 
   @override
   State<SolutionView> createState() => _SolutionViewState();
@@ -324,15 +431,17 @@ class _SolutionViewState extends State<SolutionView> {
         _ => s('solution.missing'),
       };
       final note = Text(text, textAlign: TextAlign.center, style: Ui.small);
-      if (all == null || state.status != RunStatus.noSolution) {
-        return Center(child: note);
-      }
-      return Column(
-        children: [
-          Padding(padding: const EdgeInsets.all(10), child: note),
-          const Divider(),
-          Expanded(child: _grid(_overview(null))),
-        ],
+      return _below(
+        _Header(state: state, onFull: widget.onFull),
+        all == null || state.status != RunStatus.noSolution
+            ? Center(child: note)
+            : Column(
+                children: [
+                  Padding(padding: const EdgeInsets.all(10), child: note),
+                  const Divider(),
+                  Expanded(child: _grid(_overview(null))),
+                ],
+              ),
       );
     }
     final x =
@@ -341,88 +450,66 @@ class _SolutionViewState extends State<SolutionView> {
       _solution = x;
       _groups = _grouped(x.variables);
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
+    return _below(
+      _Header(
+        state: state,
+        onFull: widget.onFull,
+        onCopy: () => _copy(context),
+        controls: (room) => _controls(x, all, room),
+      ),
+      _grid(_table(x)),
+    );
+  }
+
+  List<Widget> _controls(Solution x, CmplSolutions all, _Room room) {
+    final state = widget.state, s = state.strings;
+    final views = {
+      'overview': s('solution.overview'),
+      'table': s('solution.table'),
+      'variables': '${s('solution.variables')} (${x.variables.length})',
+      'constraints': '${s('solution.constraints')} (${x.constraints.length})',
+    };
+    void show(String v) => setState(() => _view = v);
+    return [
+      if (room == _Room.medium)
+        Choice<String>(value: _view, items: views, onChanged: show)
+      else
+        Segments(values: views, value: _view, onChanged: show),
+      if (_view == 'table' && _groups.length > 1)
+        Choice<String>(
+          value: _current.name,
+          items: {
+            for (final g in _groups)
+              g.name: g.name.isEmpty ? s('solution.single') : g.name,
+          },
+          onChanged: (v) => setState(() => _group = v),
+        ),
+      if (all.solutions.length > 1)
+        Choice<int>(
+          value: state.solutionIndex,
+          items: {
+            for (final (i, y) in all.solutions.indexed)
+              i: '${s('solution.number', {'n': i + 1})}: ${s.number(y.value, decimals: 6)}',
+          },
+          onChanged: state.showSolution,
+        ),
+      if (_view == 'variables' || _view == 'constraints') ...[
         SizedBox(
-          height: 42,
-          child: Row(
-            spacing: 8,
-            children: [
-              const SizedBox(width: 2),
-              Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    spacing: 8,
-                    children: [
-                      Segments(
-                        values: {
-                          'overview': s('solution.overview'),
-                          'table': s('solution.table'),
-                          'variables':
-                              '${s('solution.variables')} (${x.variables.length})',
-                          'constraints':
-                              '${s('solution.constraints')} (${x.constraints.length})',
-                        },
-                        value: _view,
-                        onChanged: (v) => setState(() => _view = v),
-                      ),
-                      if (_view == 'table' && _groups.length > 1)
-                        Choice<String>(
-                          value: _current.name,
-                          items: {
-                            for (final g in _groups)
-                              g.name: g.name.isEmpty
-                                  ? s('solution.single')
-                                  : g.name,
-                          },
-                          onChanged: (v) => setState(() => _group = v),
-                        ),
-                      if (all.solutions.length > 1)
-                        Choice<int>(
-                          value: state.solutionIndex,
-                          items: {
-                            for (final (i, y) in all.solutions.indexed)
-                              i: '${s('solution.number', {'n': i + 1})}: ${s.number(y.value, decimals: 6)}',
-                          },
-                          onChanged: state.showSolution,
-                        ),
-                      if (_view == 'variables' || _view == 'constraints') ...[
-                        SizedBox(
-                          width: 170,
-                          child: TextField(
-                            decoration: InputDecoration(
-                              hintText: s('solution.filter'),
-                            ),
-                            onChanged: (v) =>
-                                setState(() => _filter = v.toLowerCase()),
-                          ),
-                        ),
-                        FilterChip(
-                          label: Text(s('solution.nonZero')),
-                          selected: _nonZero,
-                          showCheckmark: false,
-                          onSelected: (v) => setState(() => _nonZero = v),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              TextButton.icon(
-                onPressed: () => _copy(context),
-                icon: const Icon(Icons.copy, size: 15),
-                label: Text(s('solution.copy')),
-              ),
-              const SizedBox(width: 2),
-            ],
+          width: room == _Room.medium ? 140 : 170,
+          child: TextFormField(
+            initialValue: _filter,
+            decoration: InputDecoration(hintText: s('solution.filter')),
+            onChanged: (v) => setState(() => _filter = v.toLowerCase()),
           ),
         ),
-        const Divider(),
-        Expanded(child: _grid(_table(x))),
+        FilterChip(
+          label: Text(s('solution.nonZero')),
+          selected: _nonZero,
+          showCheckmark: false,
+          onSelected: (v) => setState(() => _nonZero = v),
+        ),
       ],
-    );
+    ];
   }
 
   _Group get _current =>

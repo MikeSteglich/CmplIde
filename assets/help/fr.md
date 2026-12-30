@@ -69,6 +69,8 @@ La version web fonctionne comme l’application. Ces points sont différents :
 - **Messages :** erreurs et avertissements. Un clic mène à la ligne du modèle.
 - **Sortie :** texte de CMPL et du solveur, y compris celui de `echo`.
 
+Sur les petits écrans, la flèche à droite affiche les résultats sur toute la hauteur, un second clic fait revenir le modèle.
+
 ## Colonnes
 
 | Valeur | Valeur de la variable ou du membre gauche d’une contrainte |
@@ -184,7 +186,7 @@ Donnez toujours à ces variables une borne inférieure et une borne supérieure.
 
 ## Modèles quadratiques et non linéaires
 
-Les produits, les quotients, les puissances et les fonctions comme `sqrt`, `exp`, `ln` ou `sin` sont aussi possibles avec des variables. CMPL choisit alors le solveur SCIP.
+Les produits, les quotients, les puissances et les fonctions comme `sqrt`, `exp`, `ln` ou `sin` sont aussi possibles avec des variables. CMPL choisit alors le solveur SCIP. À partir de la version 14, Gurobi peut aussi résoudre des modèles non linéaires. Choisissez-le pour cela avec `%solver gurobi`.
 
 ```run 4
 var:
@@ -292,5 +294,6 @@ Utilisez Cmd sur Mac, et Ctrl sous Windows et Linux.
 | Cmd/Ctrl + F | Rechercher |
 | Cmd/Ctrl + L | Aller à la ligne |
 | Cmd/Ctrl + B | Afficher et masquer la barre latérale |
+| Cmd/Ctrl + E | Agrandir les résultats, afficher à nouveau le modèle |
 | Cmd/Ctrl + plus, moins, 0 | Agrandir, réduire, taille réelle |
 | Cmd/Ctrl + virgule | Paramètres |
