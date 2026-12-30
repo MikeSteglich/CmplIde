@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../app_state.dart';
 import '../document.dart';
 import '../i18n/strings.dart';
 import '../model/cmpl_data.dart';
@@ -14,8 +15,8 @@ import 'theme.dart';
 
 class DataView extends StatefulWidget {
   final Document document;
-  final Strings strings;
-  const DataView({super.key, required this.document, required this.strings});
+  final AppState state;
+  const DataView({super.key, required this.document, required this.state});
 
   @override
   State<DataView> createState() => _DataViewState();
@@ -182,7 +183,7 @@ class _DataViewState extends State<DataView> {
   int _row = -1;
 
   Document get d => widget.document;
-  Strings get s => widget.strings;
+  Strings get s => widget.state.strings;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -196,10 +197,13 @@ class _DataViewState extends State<DataView> {
         builder: (context, box) => Row(
           children: [
             SizedBox(
-              width: box.maxWidth < 700 ? 240 : 290,
+              width: ElementFields.width(widget.state, box.maxWidth),
               child: _list(file, e),
             ),
-            const VerticalDivider(),
+            ElementFields.splitter(
+              widget.state,
+              ElementFields.width(widget.state, box.maxWidth),
+            ),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -391,10 +395,6 @@ class _DataViewState extends State<DataView> {
     final columns = cells.isEmpty ? null : cells.first.length;
     final name = draft.name.text.trim();
     final sets = draft.setsFor(known);
-    final size = [
-      for (final n in sets)
-        known.where((k) => k.name == n).firstOrNull?.size ?? 0,
-    ].fold(1, (n, k) => n * k);
     final ok = _complete(draft, file);
     void done() => _take(draft);
     void choose(VoidCallback f) {
@@ -408,6 +408,7 @@ class _DataViewState extends State<DataView> {
       FocusNode? focus,
       int? lines = 1,
       String? size,
+      String? hint,
     }) => TextField(
       key: key,
       controller: c,
@@ -423,16 +424,7 @@ class _DataViewState extends State<DataView> {
         if (c == draft.pasted) draft.sets = null;
       }),
       onSubmitted: lines == 1 ? (_) => ok ? done() : null : null,
-      decoration: InputDecoration(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-        suffixIcon: size == null
-            ? null
-            : Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: Text(size, style: Ui.small),
-              ),
-        suffixIconConstraints: const BoxConstraints(),
-      ),
+      decoration: ElementFields.input(hint: hint, size: size),
     );
     return ElementFields.frame([
       Halves(
@@ -441,25 +433,30 @@ class _DataViewState extends State<DataView> {
         value: draft.isSet,
         onChanged: (v) => choose(() => draft.isSet = v),
       ),
-      ElementFields.label(s('data.name')),
-      SizedBox(
-        height: ElementFields.height,
-        child: field(
-          draft.name,
-          key: const ValueKey('data.name'),
-          focus: draft.nameFocus,
+      ElementFields.row(
+        s('data.name'),
+        SizedBox(
+          height: ElementFields.height,
+          child: field(
+            draft.name,
+            key: const ValueKey('data.name'),
+            focus: draft.nameFocus,
+          ),
         ),
       ),
       if (name.isNotEmpty && !draft.named)
         ElementFields.warning(s('data.badName'))
       else if (name.isNotEmpty && file[name] != null)
         ElementFields.warning(s('data.exists', {'name': name})),
-      ElementFields.label(s('data.paste')),
-      field(
-        draft.pasted,
-        key: const ValueKey('data.paste'),
-        lines: 3,
-        size: rows == null ? null : '$rows × $columns',
+      ElementFields.row(
+        s('xls.values'),
+        field(
+          draft.pasted,
+          key: const ValueKey('data.paste'),
+          lines: 3,
+          size: rows == null ? null : '$rows × $columns',
+          hint: s('data.paste'),
+        ),
       ),
       if (draft.isSet)
         rows == null
@@ -484,10 +481,6 @@ class _DataViewState extends State<DataView> {
           value: sets,
           onChanged: (v) => choose(() => draft.sets = v),
         ),
-        if (rows == null && known.isNotEmpty)
-          ElementFields.note(
-            sets.isEmpty ? s('data.noSet') : s('data.values', {'n': size}),
-          ),
         if (rows == null && sets.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -525,9 +518,6 @@ class _DataViewState extends State<DataView> {
             ),
           ),
       ],
-      ElementFields.line(
-        '${name.isEmpty ? '…' : draft.head(file, known)} < … >',
-      ),
       ElementFields.buttons(
         s,
         cancel: _finish,

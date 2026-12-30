@@ -111,7 +111,12 @@ void main() {
       await t.enterText(find.byKey(const ValueKey('xls.name')), 'x');
       await t.enterText(find.byKey(const ValueKey('xls.cells')), 'B1:B3');
       await t.pump();
-      expect(find.text('x[S].activity < B1:B3 >'), findsOneWidget);
+      expect(find.text('S'), findsOneWidget, reason: 'the set that fits');
+      expect(find.text('activity'), findsOneWidget);
+      expect(
+        find.text(s['xls.notThere']!.replaceAll('{name}', 'e.xlsx')),
+        findsOneWidget,
+      );
       await tap(find.byKey(const ValueKey('xls.attribute')));
       expect(find.text(s['xls.attr.marginal']!), findsOneWidget);
       await tap(find.text('marginal'));

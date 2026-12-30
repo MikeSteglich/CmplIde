@@ -5,8 +5,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../app_state.dart';
 import '../i18n/strings.dart';
 import '../model/element_entry.dart';
+import 'splitter.dart';
 import 'theme.dart';
 
 abstract final class ElementFields {
@@ -16,20 +18,72 @@ abstract final class ElementFields {
   static Color get dataColor => _c(0xFF1D5FD1, 0xFF7AAAF8);
   static Color get dataFill => _c(0xFFE6EEFC, 0xFF23344F);
 
+  /// width of the area with the fields, of [whole]
+  static double width(AppState state, double whole) =>
+      state.size('form', 250).clamp(180.0, whole < 380 ? 180.0 : whole - 200);
+
+  static Widget splitter(AppState state, double width) => Splitter(
+    Axis.vertical,
+    key: const ValueKey('form.splitter'),
+    size: width,
+    onMove: (v) => state.setSize('form', v),
+    onReset: () => state.setSize('form', 250),
+  );
+
   /// height of what is tapped
-  static double get height => Ui.touch ? 40 : 32;
+  static double get height => Ui.touch ? 40 : 28;
 
   static TextStyle get mono =>
       TextStyle(fontSize: 12, fontFamily: Ui.monospace);
 
-  static Widget label(String text) => Padding(
-    padding: const EdgeInsets.only(top: 9, bottom: 3),
-    child: Text(text, style: Ui.small),
+  /// [child] with its label at the left
+  static Widget row(String label, Widget child) => Padding(
+    padding: const EdgeInsets.only(top: 6),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 64,
+          height: height,
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.only(right: 4),
+          child: Text(
+            label,
+            style: Ui.small,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        Expanded(child: child),
+      ],
+    ),
   );
 
-  static Widget note(String text, {bool good = false}) => Padding(
+  static InputDecoration input({String? hint, String? size}) => InputDecoration(
+    hint: hint == null
+        ? null
+        : Text(
+            hint,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, color: Ui.faint),
+          ),
+    contentPadding: EdgeInsets.symmetric(
+      horizontal: 8,
+      vertical: Ui.touch ? 10 : 6,
+    ),
+    suffixIcon: size == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Text(size, style: Ui.small),
+          ),
+    suffixIconConstraints: const BoxConstraints(),
+  );
+
+  static Widget note(String text) => Padding(
     padding: const EdgeInsets.only(top: 5),
-    child: Text(text, style: good ? Ui.small.copyWith(color: Ui.ok) : Ui.small),
+    child: Text(text, style: Ui.small),
   );
 
   static Widget warning(String text) => Container(
@@ -40,17 +94,6 @@ abstract final class ElementFields {
       borderRadius: BorderRadius.circular(4),
     ),
     child: Text(text, style: TextStyle(fontSize: 12, color: Ui.warning)),
-  );
-
-  /// the entry as it is written into the file
-  static Widget line(String text) => Container(
-    margin: const EdgeInsets.only(top: 10),
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-    decoration: BoxDecoration(
-      color: Ui.background,
-      borderRadius: BorderRadius.circular(4),
-    ),
-    child: Text(text, key: const ValueKey('element.line'), style: mono),
   );
 
   /// The fields with a frame. Escape is [cancel], undo works in the fields and not in the file.
@@ -97,8 +140,16 @@ abstract final class ElementFields {
       overflowAlignment: OverflowBarAlignment.end,
       spacing: 6,
       children: [
-        TextButton(onPressed: cancel, child: Text(s('cancel'))),
-        FilledButton(onPressed: ok, child: Text(s('ok'))),
+        TextButton(
+          style: TextButton.styleFrom(minimumSize: Size(0, height)),
+          onPressed: cancel,
+          child: Text(s('cancel')),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(minimumSize: Size(0, height)),
+          onPressed: ok,
+          child: Text(s('ok')),
+        ),
       ],
     ),
   );
@@ -282,52 +333,66 @@ class SetsField extends StatelessWidget {
         fitting.any((f) => f.join(',') == value.join(','));
     final sizes = [for (final n in value) _size(known, n)];
     final ok = fits(known, value, r, c);
+    final many = sized && r * c > 1;
+    if (known.isEmpty && value.isEmpty) {
+      return many ? ElementFields.note(s('sets.none')) : const SizedBox();
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ElementFields.label(s(several ? 'sets.several' : 'sets.over')),
-        _pills([
-          if (several)
-            for (final f in fitting)
-              Pill(
-                f.join(','),
-                chosen: f.join(',') == value.join(','),
-                onTap: () => onChanged(f),
-              )
-          else
-            for (final (i, n) in value.indexed)
-              Pill(
-                n,
-                chosen: true,
-                removable: true,
-                onTap: () => onChanged([...value]..removeAt(i)),
-              ),
-          if (known.isNotEmpty)
-            PopupMenuButton<String>(
-              tooltip: s('sets.add'),
-              onSelected: (n) => onChanged([...value, n]),
-              itemBuilder: (_) => [
-                for (final k in known)
-                  PopupMenuItem(
-                    value: k.name,
-                    height: Ui.menuItem,
-                    child: Row(
-                      spacing: 12,
-                      children: [
-                        Text(k.name, style: ElementFields.mono),
-                        Text(s.number(k.size), style: Ui.small),
-                      ],
+        ElementFields.row(
+          s('sets.over'),
+          Tooltip(
+            message: several
+                ? s('sets.several')
+                : ok == true && value.isNotEmpty
+                ? _fit(s, sizes, r!, c!)
+                : '',
+            child: _pills([
+              if (several)
+                for (final f in fitting)
+                  Pill(
+                    f.join(','),
+                    chosen: f.join(',') == value.join(','),
+                    onTap: () => onChanged(f),
+                  )
+              else
+                for (final (i, n) in value.indexed)
+                  Pill(
+                    n,
+                    chosen: true,
+                    removable: true,
+                    onTap: () => onChanged([...value]..removeAt(i)),
+                  ),
+              if (known.isNotEmpty)
+                PopupMenuButton<String>(
+                  tooltip: s('sets.add'),
+                  onSelected: (n) => onChanged([...value, n]),
+                  itemBuilder: (_) => [
+                    for (final k in known)
+                      PopupMenuItem(
+                        value: k.name,
+                        height: Ui.menuItem,
+                        child: Row(
+                          spacing: 12,
+                          children: [
+                            Text(k.name, style: ElementFields.mono),
+                            Text(s.number(k.size), style: Ui.small),
+                          ],
+                        ),
+                      ),
+                  ],
+                  child: IgnorePointer(
+                    child: Pill(
+                      value.isEmpty ? '+ ${s('element.set')}' : '+',
+                      code: false,
                     ),
                   ),
-              ],
-              child: IgnorePointer(
-                child: Pill('+ ${s('element.set')}', code: false),
-              ),
-            ),
-        ]),
-        if (known.isEmpty && (!sized || r * c > 1))
-          ElementFields.note(s('sets.none'))
-        else if (sized && value.isEmpty && r * c > 1)
+                ),
+            ]),
+          ),
+        ),
+        if (many && value.isEmpty)
           ElementFields.warning(
             fitting.isEmpty
                 ? s('sets.noFit', {
@@ -345,9 +410,7 @@ class SetsField extends StatelessWidget {
               'need': value.isEmpty ? '1' : sizes.join(' × '),
               'size': '$r × $c',
             }),
-          )
-        else if (ok == true && value.isNotEmpty && !several)
-          ElementFields.note(_fit(s, sizes, r!, c!), good: true),
+          ),
       ],
     );
   }
@@ -383,27 +446,22 @@ class SetSize extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = strings;
     if (rows == 1 && columns > 1) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ElementFields.label(s('set.row')),
-          _pills([
-            for (final single in const [false, true])
-              Pill(
-                s(single ? 'set.oneEntry' : 'data.elements', {'n': columns}),
-                code: false,
-                chosen: single == (rank > 1),
-                onTap: () => onSingle(single),
-              ),
-          ]),
-        ],
+      return Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: _pills([
+          for (final single in const [false, true])
+            Pill(
+              s(single ? 'set.oneEntry' : 'data.elements', {'n': columns}),
+              code: false,
+              chosen: single == (rank > 1),
+              onTap: () => onSingle(single),
+            ),
+        ]),
       );
     }
-    return ElementFields.note(
-      rank == 1
-          ? s('data.elements', {'n': rows * columns})
-          : s('set.tuples', {'n': rows, 'rank': rank}),
-    );
+    return rank == 1
+        ? const SizedBox()
+        : ElementFields.note(s('set.tuples', {'n': rows, 'rank': rank}));
   }
 }
 
@@ -420,25 +478,21 @@ class RankField extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      ElementFields.label(strings('set.rank')),
-      _pills([
-        for (final n in [1, 2, 3, 4, if (value > 4) value])
-          Pill('$n', chosen: n == value, onTap: () => onChanged(n)),
-        PopupMenuButton<int>(
-          tooltip: '',
-          onSelected: onChanged,
-          itemBuilder: (_) => [
-            for (var n = 5; n <= 9; n++)
-              PopupMenuItem(value: n, height: Ui.menuItem, child: Text('$n')),
-          ],
-          child: IgnorePointer(child: Pill(strings('set.more'), code: false)),
-        ),
-      ]),
-      ElementFields.note(strings('set.columns', {'n': value})),
-    ],
+  Widget build(BuildContext context) => ElementFields.row(
+    strings('set.rank'),
+    _pills([
+      for (final n in [1, 2, 3, if (value > 3) value])
+        Pill('$n', chosen: n == value, onTap: () => onChanged(n)),
+      PopupMenuButton<int>(
+        tooltip: '',
+        onSelected: onChanged,
+        itemBuilder: (_) => [
+          for (var n = 4; n <= 9; n++)
+            PopupMenuItem(value: n, height: Ui.menuItem, child: Text('$n')),
+        ],
+        child: IgnorePointer(child: Pill(strings('set.more'), code: false)),
+      ),
+    ]),
   );
 }
 
@@ -461,7 +515,7 @@ class KeyField extends StatelessWidget {
       tooltip: tooltip,
       initialValue: value,
       position: PopupMenuPosition.under,
-      constraints: BoxConstraints(minWidth: box.maxWidth, maxWidth: 420),
+      constraints: const BoxConstraints(minWidth: 270, maxWidth: 420),
       onSelected: onChanged,
       itemBuilder: (_) => [
         for (final k in keys.entries)

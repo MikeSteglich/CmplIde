@@ -239,6 +239,7 @@ Un file XlsData (`.xdat`) collega il modello a un file Excel. Il modello lo legg
 
 Nel modulo a sinistra si indica quali celle vengono lette e scritte:
 
+- **File Excel:** nell’elenco in alto nel modulo si sceglie un file della cartella, se ne crea uno nuovo o se ne carica uno da un’altra posizione.
 - **Input:** insiemi e parametri, per esempio `S set` o `a[S]`
 - **Output:** risultati, per esempio `x[S,D].activity`
 

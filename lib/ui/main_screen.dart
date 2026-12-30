@@ -39,6 +39,7 @@ import 'results_panel.dart';
 import 'settings_dialog.dart';
 import 'sheet_view.dart';
 import 'sidebar.dart';
+import 'splitter.dart';
 import 'theme.dart';
 import 'xls_view.dart';
 
@@ -940,6 +941,7 @@ class MainScreenState extends State<MainScreen> {
         for (final f in all)
           f.to: await state.contentBeside(f.name, model, all),
       };
+      if (!await _askForBooks(model, as, null, contents)) return;
     } else {
       contents = await state.contents(model);
       final outside = await state.bringIn(model);
@@ -1134,6 +1136,9 @@ class MainScreenState extends State<MainScreen> {
         f.to: await state.contentBeside(f.name, model, copied),
     };
     final text = await state.contentBeside(model, model, copied);
+    if (!await _askForBooks(model, to.name, same ? null : to.dir, contents)) {
+      return;
+    }
     if (to.dir case final dir?) {
       final old = [
         for (final e in contents.entries)
@@ -1204,6 +1209,52 @@ class MainScreenState extends State<MainScreen> {
       }, together: true);
     }
   });
+
+  /// An Excel file that is not there yet must not be found by chance beside the copies [contents] in [dir]: the user
+  /// decides. That of a new model gets its name [as]. false: cancelled.
+  Future<bool> _askForBooks(
+    String model,
+    String as,
+    String? dir,
+    Map<String, Uint8List> contents,
+  ) async {
+    for (final e in [...contents.entries]) {
+      if (kindOfFile(e.key) != FileKind.xls) continue;
+      final file = FileText.decode(e.value);
+      final old = workbookOf(file.text);
+      if (old == null || old.isEmpty || isOutside(old)) continue;
+      if (contents.keys.any((n) => n.toLowerCase() == old.toLowerCase())) {
+        continue;
+      }
+      var book = old;
+      if (state.untitled &&
+          p.withoutExtension(old).toLowerCase() ==
+              p.withoutExtension(model).toLowerCase()) {
+        book = '${p.withoutExtension(as)}.xlsx';
+      }
+      if (dir != null && await state.files.exists(dir, book)) {
+        if (!mounted) return false;
+        final use = await ask<bool?>(
+          context,
+          book,
+          s('xls.useThere', {'name': book}),
+          [
+            (s('cancel'), null),
+            (s('xls.useNew'), false),
+            (s('file.useExisting'), true),
+          ],
+        );
+        if (use == null) return false;
+        if (!use) book = _freeBook(book, await state.files.list(dir));
+      }
+      if (book != old) {
+        contents[e.key] = Uint8List.fromList(
+          file.encode(renameWorkbook(file.text, book)),
+        );
+      }
+    }
+    return true;
+  }
 
   /// A copy of a data or Excel file. In the folder of the model it can take the place of the old file.
   Future<void> _saveDataAs(OpenFile d) async {
@@ -1303,17 +1354,72 @@ class MainScreenState extends State<MainScreen> {
     return name;
   }
 
-  /// Puts the Excel file [loaded] into the folder in place of [missing] and names it so in the XlsData files; null: the
+  /// An empty Excel file with [sheets] for the XlsData file [xdat], under a name of the user's choice without [name];
+  /// null: the user does not want to.
+  Future<String?> _newBook(
+    String xdat,
+    List<String> sheets, [
+    String? name,
+  ]) async {
+    String? result;
+    await _try(() async {
+      var book = name;
+      if (book == null) {
+        final v = await askValues(
+          context,
+          s,
+          s('xls.newBook'),
+          [s('file.nameNew')],
+          initial: [_freeBook(xdat)],
+        );
+        if (v == null || !_goodName(v.single)) return;
+        book = _withExtension(v.single, '.xlsx');
+      }
+      if (await state.files.exists(state.directory!, book)) {
+        if (!mounted) return;
+        final use = await ask(
+          context,
+          book,
+          s('xls.bookThere', {'name': book}),
+          [(s('cancel'), false), (s('file.useExisting'), true)],
+        );
+        if (use == true) result = book;
+        return;
+      }
+      await state.putIn({
+        book: newWorkbook(sheets.isEmpty ? [s('xls.sheet1')] : sheets),
+      });
+      if (state.store != null) await state.updateDisk();
+      state.showInList([book]);
+      result = book;
+    });
+    return result;
+  }
+
+  /// an Excel file from another place, copied into the folder
+  Future<String?> _loadBook() async {
+    String? result;
+    await _try(() async {
+      final loaded = await _read('Excel', '.xlsx');
+      if (loaded == null) return;
+      result = await _useBook(null, loaded.name, loaded.bytes);
+    });
+    return result;
+  }
+
+  /// Puts the Excel file [loaded] into the folder. In place of [missing] it is named so in the XlsData files; null: the
   /// user does not want to.
   Future<String?> _useBook(
-    String missing,
+    String? missing,
     String loaded,
     Uint8List bytes,
   ) async {
     // < and > enclose the name in the XlsData file
     final base = loaded.replaceAll(RegExp('[<>]'), '_');
-    final folder = p.posix.dirname(missing);
-    final name = base.toLowerCase() == p.posix.basename(missing).toLowerCase()
+    final folder = missing == null ? '.' : p.posix.dirname(missing);
+    final name =
+        missing != null &&
+            base.toLowerCase() == p.posix.basename(missing).toLowerCase()
         ? missing
         : folder == '.'
         ? base
@@ -1337,9 +1443,12 @@ class MainScreenState extends State<MainScreen> {
     } else if (await state.files.exists(dir, name)) {
       write = false; // the file itself was chosen
     }
-    await state.putIn({
-      if (write) name: bytes,
-    }, name == missing ? const {} : await state.withBook(missing, name));
+    await state.putIn(
+      {if (write) name: bytes},
+      missing == null || name == missing
+          ? const {}
+          : await state.withBook(missing, name),
+    );
     state.showInList([name]);
     return name;
   }
@@ -1473,8 +1582,22 @@ class MainScreenState extends State<MainScreen> {
 
   static const _emptyModel = 'par:\n\nvar:\n\nobj:\n\ncon:\n';
 
+  /// Name for a new Excel file of the XlsData file [name] that no file has yet: the user decides whether to use one that
+  /// is there.
+  String _freeBook(String name, [Iterable<String>? among]) {
+    final base = p.withoutExtension(p.basename(name));
+    final used = {
+      for (final f in among ?? state.excelFiles) p.basename(f).toLowerCase(),
+    };
+    var book = '$base.xlsx';
+    for (var i = 2; used.contains(book.toLowerCase()); i++) {
+      book = '$base$i.xlsx';
+    }
+    return book;
+  }
+
   String _template(String name) => kindOfFile(name) == FileKind.xls
-      ? 'source\nfile < ${state.excelFiles.firstOrNull ?? '${p.withoutExtension(p.basename(name))}.xlsx'} >\n\ninput\n\noutput\n'
+      ? 'source\nfile < ${_freeBook(name)} >\n\ninput\n\noutput\n'
       : '';
 
   /// Saves [list], after a question if Excel has one of the files open.
@@ -2061,7 +2184,7 @@ class MainScreenState extends State<MainScreen> {
                                 width: side,
                                 child: Sidebar(state: state, onOpen: _open),
                               ),
-                              _Splitter(
+                              Splitter(
                                 Axis.vertical,
                                 size: side,
                                 onMove: (d) => state.setSize('sidebar', d),
@@ -2082,7 +2205,7 @@ class MainScreenState extends State<MainScreen> {
                                             CrossAxisAlignment.stretch,
                                         children: [
                                           Expanded(child: _document()),
-                                          _Splitter(
+                                          Splitter(
                                             Axis.horizontal,
                                             size: low,
                                             after: true,
@@ -2409,7 +2532,13 @@ class MainScreenState extends State<MainScreen> {
             ?_outsideNote(),
             Expanded(
               child: d.table && d.kind == FileKind.xls
-                  ? XlsView(key: ObjectKey(d), state: state, document: d)
+                  ? XlsView(
+                      key: ObjectKey(d),
+                      state: state,
+                      document: d,
+                      onNewBook: _newBook,
+                      onLoadBook: _loadBook,
+                    )
                   : d.table
                   ? CallbackShortcuts(
                       bindings: {
@@ -2420,7 +2549,7 @@ class MainScreenState extends State<MainScreen> {
                       child: DataView(
                         key: ObjectKey(d),
                         document: d,
-                        strings: s,
+                        state: state,
                       ),
                     )
                   : EditorView(state: state, document: d),
@@ -2552,81 +2681,4 @@ class MainScreenState extends State<MainScreen> {
       ),
     ),
   );
-}
-
-/// Line between two areas that can be moved, with a grip; a double click restores the standard size.
-class _Splitter extends StatefulWidget {
-  final Axis axis;
-
-  /// size of the area whose size is changed, [after]: it follows the line
-  final double size;
-  final bool after;
-  final ValueChanged<double> onMove;
-  final VoidCallback onReset;
-  const _Splitter(
-    this.axis, {
-    required this.size,
-    this.after = false,
-    required this.onMove,
-    required this.onReset,
-  });
-
-  static const width = 12.0;
-
-  @override
-  State<_Splitter> createState() => _SplitterState();
-}
-
-class _SplitterState extends State<_Splitter> {
-  bool _hover = false, _drag = false;
-  double _size = 0;
-  Offset _from = Offset.zero;
-
-  @override
-  Widget build(BuildContext context) {
-    final v = widget.axis == Axis.vertical;
-    return MouseRegion(
-      cursor: v
-          ? SystemMouseCursors.resizeColumn
-          : SystemMouseCursors.resizeRow,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        dragStartBehavior: DragStartBehavior.down,
-        onDoubleTap: widget.onReset,
-        onPanStart: (d) => setState(() {
-          _drag = true;
-          _size = widget.size;
-          _from = d.globalPosition;
-        }),
-        // from the start: beyond the limits the line waits for the pointer
-        onPanUpdate: (d) {
-          final by = d.globalPosition - _from;
-          final move = v ? by.dx : by.dy;
-          widget.onMove(_size + (widget.after ? -move : move));
-        },
-        onPanEnd: (_) => setState(() => _drag = false),
-        onPanCancel: () => setState(() => _drag = false),
-        child: SizedBox(
-          width: v ? _Splitter.width : null,
-          height: v ? null : _Splitter.width,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              if (v) const VerticalDivider(width: 1) else const Divider(),
-              Container(
-                width: v ? 6 : 36,
-                height: v ? 36 : 6,
-                decoration: BoxDecoration(
-                  color: _hover || _drag ? Ui.accent : Ui.inputBorder,
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }

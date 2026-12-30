@@ -177,7 +177,7 @@ void main() {
     expect(find.text('fehlt'), findsOneWidget);
     await t.tap(find.text('Unbenannt.cdat'));
     await settle(t);
-    await t.tap(find.text('Neu erzeugen'));
+    await t.tap(find.text('Neu erzeugen').last);
     await settle(t);
     expect(shown(), ['Unbenannt.cmpl', 'Unbenannt.cdat']);
     state.current!.editor.text = '%n < 3 >\n';
@@ -498,7 +498,7 @@ void main() {
     panels.open = p.join(other.path, 'values.cdat');
     await t.tap(find.text('b.cdat'));
     await settle(t);
-    await t.tap(find.text('Laden …'));
+    await t.tap(find.text('Laden …').last);
     await settle(t);
     expect(read(dir, 'b.cdat'), '%n < 9 >\n');
     expect(state.missing, isEmpty);
@@ -519,7 +519,7 @@ void main() {
     await t.pump();
     await t.tap(find.text('x.xlsx'));
     await settle(t);
-    await t.tap(find.text('Neu erzeugen'));
+    await t.tap(find.text('Neu erzeugen').last);
     await settle(t);
     expect(state.missing, isEmpty);
     final b = state.currentBook!;
@@ -545,13 +545,13 @@ void main() {
     await t.pump();
     await t.tap(find.text('Unbenannt.xdat').first);
     await settle(t);
-    await t.tap(find.text('Neu erzeugen'));
+    await t.tap(find.text('Neu erzeugen').last);
     await settle(t);
     panels.open = p.join(other.path, 'Werte 2026.xlsx');
     await t.tap(find.text('Unbenannt.xlsx').first);
     await settle(t);
     expect(find.textContaining('behält ihren Namen'), findsOneWidget);
-    await t.tap(find.text('Laden …'));
+    await t.tap(find.text('Laden …').last);
     await settle(t);
     expect(state.missing, isEmpty);
     expect(state.currentFile!.name, 'Werte 2026.xlsx');
@@ -588,7 +588,7 @@ void main() {
       await t.pump();
       await t.tap(find.text('x.xlsx'));
       await settle(t);
-      await t.tap(find.text('Laden …'));
+      await t.tap(find.text('Laden …').last);
       await settle(t);
       await t.tap(find.text(answer));
       await settle(t);
@@ -618,7 +618,7 @@ void main() {
     for (final name in ['Unbenannt.xdat', 'Unbenannt.xlsx']) {
       await t.tap(find.text(name).first);
       await settle(t);
-      await t.tap(find.text('Neu erzeugen'));
+      await t.tap(find.text('Neu erzeugen').last);
       await settle(t);
     }
     panels.save = p.join(other.path, 'plan.cmpl');
@@ -628,6 +628,103 @@ void main() {
     expect(state.bookOf['plan.xdat'], 'plan.xlsx');
     expect(read(other, 'plan.cmpl'), startsWith('%xlsdata plan.xdat\n'));
     expect(state.missing, isEmpty);
+    await t.pump(const Duration(seconds: 5));
+  }, variant: windows);
+
+  testWidgets('an Excel file of the folder is used only if chosen', (t) async {
+    final bytes = newWorkbook(['Alt']);
+    File(p.join(dir.path, 'a.xlsx')).writeAsBytesSync(bytes);
+    File(p.join(dir.path, 'x.xlsx')).writeAsBytesSync(bytes);
+    File(p.join(other.path, 'y.xlsx')).writeAsBytesSync(newWorkbook(['Y']));
+    write(dir, 'x.cmpl', '%xlsdata x.xdat\n$model');
+    await start(t, path: p.join(dir.path, 'x.cmpl'));
+    state.toggleExpanded('x.cmpl');
+    await t.pump();
+    await t.tap(find.text('x.xdat').first);
+    await settle(t);
+    await t.tap(find.text('Neu erzeugen').last);
+    await settle(t);
+    expect(state.bookOf['x.xdat'], 'x2.xlsx', reason: 'a free name');
+    expect(state.missing, {'x2.xlsx'});
+    expect(
+      find.text('Die Excel-Datei x2.xlsx gibt es noch nicht.'),
+      findsOneWidget,
+    );
+    expect(find.text('a.xlsx'), findsOneWidget);
+    final d = state.current!;
+
+    // created in the form
+    await t.tap(find.text('Neu erzeugen').last);
+    await settle(t);
+    expect(state.missing, isEmpty);
+    expect(state.workbooks.keys, contains('x2.xlsx'));
+    expect(state.currentFile, d);
+
+    Future<void> choose(String entry) async {
+      await t.tap(find.byTooltip('Excel-Datei wählen').first);
+      await settle(t);
+      await t.tap(find.text(entry).last);
+      await settle(t);
+    }
+
+    // another new one: a file that is there is never overwritten
+    Future<void> create(String name) async {
+      await choose('Neue Excel-Datei …');
+      await t.enterText(find.byType(TextField).last, name);
+      await t.tap(find.text('OK'));
+      await settle(t);
+    }
+
+    await create('a');
+    expect(find.textContaining('wird nicht überschrieben'), findsOneWidget);
+    await t.tap(find.text('Abbrechen'));
+    await settle(t);
+    expect(d.text, contains('file < x2.xlsx >'));
+    await create('a');
+    await t.tap(find.text('Vorhandene verwenden'));
+    await settle(t);
+    expect(d.text, contains('file < a.xlsx >'));
+    expect(File(p.join(dir.path, 'a.xlsx')).readAsBytesSync(), bytes);
+    await create('neu');
+    expect(d.text, contains('file < neu.xlsx >'));
+    expect(state.workbooks.keys, contains('neu.xlsx'));
+
+    // loaded from another place
+    panels.open = p.join(other.path, 'y.xlsx');
+    await choose('Excel-Datei laden …');
+    expect(d.text, contains('file < y.xlsx >'));
+    expect(names(dir), contains('y.xlsx'));
+    expect(state.workbooks['y.xlsx']!.workbook.sheets, ['Y']);
+  }, variant: windows);
+
+  testWidgets('saving does not find an Excel file by chance', (t) async {
+    final to = Directory(p.join(other.path, 'to'))..createSync();
+    final old = File(p.join(to.path, 'plan.xlsx'))
+      ..writeAsBytesSync(newWorkbook(['Alt']));
+    final bytes = old.readAsBytesSync();
+    await start(t);
+    await menu(t, 'Neues Modell');
+    state.current!.editor.text = '%xlsdata Unbenannt.xdat\n$model';
+    await settle(t);
+    state.toggleExpanded('Unbenannt.cmpl');
+    await t.pump();
+    await t.tap(find.text('Unbenannt.xdat').first);
+    await settle(t);
+    await t.tap(find.text('Neu erzeugen').last);
+    await settle(t);
+    panels.save = p.join(to.path, 'plan.cmpl');
+    await saveAs(t, 'CMPL-Modell');
+    expect(find.textContaining('gibt es schon plan.xlsx'), findsOneWidget);
+    await t.tap(find.text('Abbrechen'));
+    await settle(t);
+    expect(names(to), ['plan.xlsx']);
+    await saveAs(t, 'CMPL-Modell');
+    await t.tap(find.text('Anderer Name'));
+    await settle(t);
+    expect(names(to), ['plan.cmpl', 'plan.xdat', 'plan.xlsx']);
+    expect(read(to, 'plan.xdat'), contains('file < plan2.xlsx >'));
+    expect(old.readAsBytesSync(), bytes);
+    expect(state.missing, {'plan2.xlsx'});
     await t.pump(const Duration(seconds: 5));
   }, variant: windows);
 
@@ -641,7 +738,7 @@ void main() {
     for (final name in ['Unbenannt.xdat', 'Unbenannt.xlsx']) {
       await t.tap(find.text(name).first);
       await settle(t);
-      await t.tap(find.text('Neu erzeugen'));
+      await t.tap(find.text('Neu erzeugen').last);
       await settle(t);
     }
     panels.save = p.join(other.path, 'plan.cmplz');

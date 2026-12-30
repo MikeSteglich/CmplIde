@@ -239,6 +239,7 @@ Un fichier XlsData (`.xdat`) relie le modèle à un fichier Excel. Le modèle le
 
 Dans le formulaire à gauche, vous indiquez quelles cellules sont lues et écrites :
 
+- **Fichier Excel :** dans la liste en haut du formulaire, vous choisissez un fichier du dossier, en créez un nouveau ou en chargez un depuis un autre endroit.
 - **Entrée :** ensembles et paramètres, par exemple `S set` ou `a[S]`
 - **Sortie :** résultats, par exemple `x[S,D].activity`
 

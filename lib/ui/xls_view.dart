@@ -19,7 +19,22 @@ import 'theme.dart';
 class XlsView extends StatefulWidget {
   final AppState state;
   final Document document;
-  const XlsView({super.key, required this.state, required this.document});
+
+  /// creates an Excel file with these sheets for the XlsData file; its name, null: cancelled
+  final Future<String?> Function(
+    String xdat,
+    List<String> sheets, [
+    String? name,
+  ])
+  onNewBook;
+  final Future<String?> Function() onLoadBook;
+  const XlsView({
+    super.key,
+    required this.state,
+    required this.document,
+    required this.onNewBook,
+    required this.onLoadBook,
+  });
 
   @override
   State<XlsView> createState() => _XlsViewState();
@@ -105,6 +120,7 @@ class _XlsViewState extends State<XlsView> {
   _Draft? _draft;
   String? _wanted; // Excel file that is being read
   Object? _bookError;
+  bool _gone = false; // the Excel file was missing
 
   AppState get state => widget.state;
   Document get d => widget.document;
@@ -128,9 +144,14 @@ class _XlsViewState extends State<XlsView> {
     final name = state.bookOf[d.name];
     if (name == null) return null;
     final open = state.workbooks[name];
+    // it may have been created since
+    if (_bookError != null && _gone && !state.missing.contains(name)) {
+      _wanted = null;
+    }
     if (open == null && _wanted != name) {
       _wanted = name;
       _bookError = null;
+      _gone = state.missing.contains(name);
       state
           .openBook(name)
           .then<void>(
@@ -376,6 +397,93 @@ class _XlsViewState extends State<XlsView> {
           );
   }
 
+  /// a new Excel file, or one from another place
+  Future<void> _otherBook(
+    XlsDataPlan? plan, {
+    bool load = false,
+    String? name,
+  }) async {
+    final sheets = {
+      if (plan != null) ...[plan.sheet, for (final r in plan.ranges) r.sheet],
+    }.where((n) => n.isNotEmpty).toList();
+    final book = load
+        ? await widget.onLoadBook()
+        : await widget.onNewBook(d.name, sheets, name);
+    if (book == null || !mounted) return;
+    setState(() => _wanted = null);
+    if (state.bookOf[d.name] != book) _setSource('file', book, null);
+  }
+
+  Widget _noBook(XlsDataPlan? plan) {
+    final s = state.strings, name = state.bookOf[d.name];
+    if (name != null && !state.missing.contains(name)) {
+      return Center(
+        child: Text(
+          _bookError == null ? '' : _text(_bookError!),
+          style: Ui.small,
+        ),
+      );
+    }
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            spacing: 12,
+            children: [
+              Text(
+                name == null
+                    ? s('xls.noBook')
+                    : s('xls.notThere', {'name': name}),
+                textAlign: TextAlign.center,
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  FilledButton(
+                    // an old Excel file cannot be created
+                    onPressed: () => _otherBook(
+                      plan,
+                      name:
+                          name != null &&
+                              kindOfFile(name) == FileKind.excel &&
+                              !isOutside(name)
+                          ? name
+                          : null,
+                    ),
+                    child: Text(s('file.create')),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _otherBook(plan, load: true),
+                    child: Text(s('file.load')),
+                  ),
+                ],
+              ),
+              if (state.excelFiles.isNotEmpty) ...[
+                Text(s('xls.fromFolder'), style: Ui.small),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    for (final f in state.excelFiles.take(12))
+                      OutlinedButton(
+                        onPressed: () => _setSource('file', f, null),
+                        child: Text(f),
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   (WorkbookFile, String)? _shown;
 
   /// The Excel file shows the sheet of the XlsData file, when it is opened and when the sheet changes there.
@@ -431,36 +539,36 @@ class _XlsViewState extends State<XlsView> {
         });
       }
     }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          width: 290,
-          child: ListenableBuilder(
-            listenable: book?.selection ?? d,
-            builder: (context, _) => _form(plan, book, error, errorLine),
-          ),
-        ),
-        const VerticalDivider(width: 1),
-        Expanded(
-          child: book != null
-              ? SheetView(
-                  key: ObjectKey(book),
-                  file: book,
-                  strings: state.strings,
-                  ranges: [
-                    for (final r in plan?.ranges ?? const <CellRange>[])
-                      SheetRange(r, _color(r), _fill(r)),
-                  ],
-                )
-              : Center(
-                  child: Text(
-                    _bookError == null ? '' : _text(_bookError!),
-                    style: Ui.small,
-                  ),
-                ),
-        ),
-      ],
+    return LayoutBuilder(
+      builder: (context, box) {
+        final width = ElementFields.width(state, box.maxWidth);
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: width,
+              child: ListenableBuilder(
+                listenable: book?.selection ?? d,
+                builder: (context, _) => _form(plan, book, error, errorLine),
+              ),
+            ),
+            ElementFields.splitter(state, width),
+            Expanded(
+              child: book != null
+                  ? SheetView(
+                      key: ObjectKey(book),
+                      file: book,
+                      strings: state.strings,
+                      ranges: [
+                        for (final r in plan?.ranges ?? const <CellRange>[])
+                          SheetRange(r, _color(r), _fill(r)),
+                      ],
+                    )
+                  : _noBook(plan),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -506,6 +614,10 @@ class _XlsViewState extends State<XlsView> {
             s('xls.chooseFile'),
             state.excelFiles,
             (name) => _setSource('file', name, null),
+            more: {
+              s('xls.newBook'): () => _otherBook(plan),
+              s('xls.loadBook'): () => _otherBook(plan, load: true),
+            },
           ),
           if (book != null && plan != null)
             _picker(
@@ -571,19 +683,32 @@ class _XlsViewState extends State<XlsView> {
     String? value,
     String hint,
     List<String> items,
-    ValueChanged<String> onSelected,
-  ) => Row(
+    ValueChanged<String> onSelected, {
+    Map<String, VoidCallback> more = const {},
+  }) => Row(
     children: [
       SizedBox(width: 72, child: Text(label, style: Ui.small)),
       Expanded(
         child: Align(
           alignment: Alignment.centerLeft,
-          child: PopupMenuButton<String>(
+          child: PopupMenuButton<VoidCallback>(
             tooltip: hint,
-            onSelected: onSelected,
+            onSelected: (f) => f(),
             itemBuilder: (_) => [
               for (final i in items)
-                PopupMenuItem(value: i, height: Ui.menuItem, child: Text(i)),
+                PopupMenuItem(
+                  value: () => onSelected(i),
+                  height: Ui.menuItem,
+                  child: Text(i),
+                ),
+              if (more.isNotEmpty && items.isNotEmpty)
+                const PopupMenuDivider(height: 9),
+              for (final e in more.entries)
+                PopupMenuItem(
+                  value: e.value,
+                  height: Ui.menuItem,
+                  child: Text(e.key),
+                ),
             ],
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -637,39 +762,25 @@ class _XlsViewState extends State<XlsView> {
       VoidCallback onDone, {
       required Key key,
       String? size,
-    }) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ElementFields.label(label),
-        SizedBox(
-          height: ElementFields.height,
-          child: TextField(
-            key: key,
-            controller: c,
-            focusNode: focus,
-            onChanged: onChanged,
-            onEditingComplete: onDone,
-            // the field keeps the focus while the mouse chooses the cells
-            onTapOutside: (_) {},
-            autocorrect: false,
-            enableSuggestions: false,
-            style: ElementFields.mono,
-            decoration: InputDecoration(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 8,
-                vertical: 9,
-              ),
-              suffixIcon: size == null
-                  ? null
-                  : Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: Text(size, style: Ui.small),
-                    ),
-              suffixIconConstraints: const BoxConstraints(),
-            ),
-          ),
+      String? hint,
+    }) => ElementFields.row(
+      label,
+      SizedBox(
+        height: ElementFields.height,
+        child: TextField(
+          key: key,
+          controller: c,
+          focusNode: focus,
+          onChanged: onChanged,
+          onEditingComplete: onDone,
+          // the field keeps the focus while the mouse chooses the cells
+          onTapOutside: (_) {},
+          autocorrect: false,
+          enableSuggestions: false,
+          style: ElementFields.mono,
+          decoration: ElementFields.input(hint: hint, size: size),
         ),
-      ],
+      ),
     );
     final size = _size(draft);
     final isSet = draft.input && draft.first && !draft.raw;
@@ -684,12 +795,13 @@ class _XlsViewState extends State<XlsView> {
         ),
       if (!draft.isInfo)
         field(
-          s(draft.input ? 'xls.name' : 'xls.outName'),
+          s('xls.name'),
           draft.name,
           draft.nameFocus,
           (text) => change(() => draft.read(text, typed: true)),
           () => draft.complete ? apply() : draft.cellsFocus.requestFocus(),
           key: const ValueKey('xls.name'),
+          hint: draft.input ? null : s('xls.outName'),
         ),
       field(
         s(draft.isInfo ? 'xls.cell' : 'xls.range'),
@@ -709,8 +821,8 @@ class _XlsViewState extends State<XlsView> {
             : draft.nameFocus.requestFocus(),
         key: const ValueKey('xls.cells'),
         size: size == null ? null : '${size.$1} × ${size.$2}',
+        hint: book == null ? null : s('xls.pick'),
       ),
-      if (book != null && size == null) ElementFields.note(s('xls.pick')),
       if (isSet && size != null)
         SetSize(
           strings: s,
@@ -728,28 +840,24 @@ class _XlsViewState extends State<XlsView> {
           value: _setsOf(draft, plan),
           onChanged: (v) => choose(() => draft.sets = v),
         ),
-      if (!draft.input && !draft.raw) ...[
-        ElementFields.label(s('xls.what')),
-        if (draft.isInfo)
-          KeyField(
-            key: const ValueKey('xls.info'),
-            value: draft.info,
-            tooltip: s('xls.what'),
-            keys: {for (final k in xlsInfos) k: s('xls.info.$k')},
-            onChanged: (v) => choose(() => draft.info = v),
-          )
-        else
-          KeyField(
-            key: const ValueKey('xls.attribute'),
-            value: draft.attribute,
-            tooltip: s('xls.what'),
-            keys: {for (final k in xlsAttributes) k: s('xls.attr.$k')},
-            onChanged: (v) => choose(() => draft.attribute = v),
-          ),
-      ],
-      if (draft.complete)
-        ElementFields.line(
-          '${_head(draft, plan)} < ${draft.cells.text.trim()} >',
+      if (!draft.input && !draft.raw)
+        ElementFields.row(
+          s('xls.what'),
+          draft.isInfo
+              ? KeyField(
+                  key: const ValueKey('xls.info'),
+                  value: draft.info,
+                  tooltip: s('xls.what'),
+                  keys: {for (final k in xlsInfos) k: s('xls.info.$k')},
+                  onChanged: (v) => choose(() => draft.info = v),
+                )
+              : KeyField(
+                  key: const ValueKey('xls.attribute'),
+                  value: draft.attribute,
+                  tooltip: s('xls.what'),
+                  keys: {for (final k in xlsAttributes) k: s('xls.attr.$k')},
+                  onChanged: (v) => choose(() => draft.attribute = v),
+                ),
         ),
       if (draft.error != null)
         Padding(

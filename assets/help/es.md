@@ -239,6 +239,7 @@ Un archivo XlsData (`.xdat`) conecta el modelo con un archivo de Excel. El model
 
 En el formulario de la izquierda indica qué celdas se leen y se escriben:
 
+- **Archivo de Excel:** en la lista de arriba del formulario elige un archivo de la carpeta, crea uno nuevo o carga uno de otro lugar.
 - **Entrada:** conjuntos y parámetros, por ejemplo `S set` o `a[S]`
 - **Salida:** resultados, por ejemplo `x[S,D].activity`
 

@@ -239,6 +239,7 @@ Eine XlsData-Datei (`.xdat`) verbindet das Modell mit einer Excel-Datei. Das Mod
 
 Im Formular links legen Sie fest, welche Zellen gelesen und beschrieben werden:
 
+- **Excel-Datei:** In der Liste oben im Formular wählen Sie eine Datei des Ordners, erzeugen eine neue oder laden eine von einem anderen Ort.
 - **Eingabe:** Mengen und Parameter, zum Beispiel `S set` oder `a[S]`
 - **Ausgabe:** Ergebnisse, zum Beispiel `x[S,D].activity`
 

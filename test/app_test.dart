@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:cmpl_ide/app_state.dart';
 import 'package:cmpl_ide/backend/backend_local_io.dart';
 import 'package:cmpl_ide/backend/files_io.dart';
+import 'package:cmpl_ide/ui/element_fields.dart';
 import 'package:cmpl_ide/ui/grid.dart';
 import 'package:cmpl_ide/ui/about.dart';
 import 'package:cmpl_ide/ui/main_screen.dart';
@@ -1069,8 +1070,14 @@ void main() {
     final d = state.current!;
     final name = find.byKey(const ValueKey('xls.name'));
     final cells = find.byKey(const ValueKey('xls.cells'));
-    String line() =>
-        t.widget<Text>(find.byKey(const ValueKey('element.line'))).data!;
+    // what is chosen in the form
+    String line() => [
+      for (final h in t.widgetList<Halves>(find.byType(Halves)))
+        h.value ? h.first : h.second,
+      for (final x in t.widgetList<Pill>(find.byType(Pill)))
+        if (x.chosen) x.text,
+      for (final k in t.widgetList<KeyField>(find.byType(KeyField))) k.value,
+    ].join(' ');
     Future<void> tap(Finder f) async {
       await t.ensureVisible(f);
       await t.pumpAndSettle();
@@ -1085,31 +1092,48 @@ void main() {
       await t.pumpAndSettle();
     }
 
+    // the area of the form gets another width, which is kept
+    final splitter = find.byKey(const ValueKey('form.splitter'));
+    final x = t.getCenter(splitter).dx;
+    await t.drag(splitter, const Offset(60, 0), kind: PointerDeviceKind.mouse);
+    await t.pumpAndSettle();
+    expect(t.getCenter(splitter).dx, greaterThan(x + 30));
+    expect(state.size('form', 0), greaterThan(280));
+    state.setSize('form', 10);
+    await t.pumpAndSettle();
+    expect(t.getCenter(splitter).dx, lessThan(x), reason: 'not too narrow');
+    expect(t.takeException(), isNull);
+    state.setSize('form', 250);
+    await t.pumpAndSettle();
+
     // the first one is a set, in a single row its cells or one entry
     await add(0, 'S', 'A4:A6');
-    expect(line(), 'S set < A4:A6 >');
+    expect(line(), 'Menge');
     await tap(find.text('OK'));
     await add(0, 'D', 'B3:E3');
-    expect(line(), 'D < B3:E3 >', reason: 'now a parameter, no set fits');
+    expect(line(), 'Parameter', reason: 'now a parameter, no set fits');
     expect(find.textContaining('Keine Mengen passen zu 1 × 4'), findsOneWidget);
     await tap(find.text('Menge'));
-    expect(line(), 'D set < B3:E3 >');
+    expect(line(), 'Menge 4 Einträge');
     await tap(find.text('1 Eintrag mit 4 Teilen'));
-    expect(line(), 'D set[4] < B3:E3 >');
+    expect(line(), 'Menge 1 Eintrag mit 4 Teilen');
     await tap(find.text('4 Einträge'));
     await t.enterText(cells, 'A4:B6');
     await t.pumpAndSettle();
-    expect(line(), 'D set[2] < A4:B6 >');
+    expect(line(), 'Menge');
     await t.enterText(cells, 'B3:E3');
     await tap(find.text('OK'));
 
     // parameters
     await add(0, 'c', 'B4:E6');
-    expect(line(), 'c[S,D] < B4:E6 >');
-    expect(find.text('Passt: Zeilen (3) = S, Spalten (4) = D'), findsOneWidget);
+    expect(line(), 'Parameter S D');
+    expect(
+      find.byTooltip('Passt: Zeilen (3) = S, Spalten (4) = D'),
+      findsOneWidget,
+    );
     await shot(t, '20-parameter');
     await tap(find.byIcon(Icons.close).last);
-    expect(line(), 'c[S] < B4:E6 >');
+    expect(line(), 'Parameter S');
     expect(find.textContaining('S passt nicht'), findsOneWidget);
     await tap(find.byTooltip('Menge hinzufügen'));
     await tap(find.text('D').last);
@@ -1122,11 +1146,11 @@ void main() {
 
     // outputs
     await add(1, 'x', 'B10:E12');
-    expect(line(), 'x[S,D].activity < B10:E12 >');
+    expect(line(), 'Werte S D activity');
     await tap(find.byKey(const ValueKey('xls.attribute')));
     await shot(t, '21-attributes');
     await tap(find.text('marginal'));
-    expect(line(), 'x[S,D].marginal < B10:E12 >');
+    expect(line(), 'Werte S D marginal');
     await tap(find.byKey(const ValueKey('xls.attribute')));
     await tap(find.text('activity').last);
     await tap(find.text('OK'));
@@ -1137,7 +1161,7 @@ void main() {
     await tap(find.byKey(const ValueKey('xls.info')));
     await shot(t, '22-info');
     await tap(find.text('objStatus'));
-    expect(line(), 'objStatus < B16 >');
+    expect(line(), 'Info zur Lösung objStatus');
     await tap(find.text('OK'));
     expect(d.text, '''
 source
@@ -1181,8 +1205,14 @@ objStatus < B16 >
     final d = state.current!;
     final name = find.byKey(const ValueKey('data.name'));
     final paste = find.byKey(const ValueKey('data.paste'));
-    String line() =>
-        t.widget<Text>(find.byKey(const ValueKey('element.line'))).data!;
+    // what is chosen in the form
+    String line() => [
+      for (final h in t.widgetList<Halves>(find.byType(Halves)))
+        h.value ? h.first : h.second,
+      for (final x in t.widgetList<Pill>(find.byType(Pill)))
+        if (x.chosen) x.text,
+      for (final k in t.widgetList<KeyField>(find.byType(KeyField))) k.value,
+    ].join(' ');
     DataGridState grid() => t.state(find.byType(DataGrid));
     Future<void> tap(Finder f) async {
       await t.ensureVisible(f);
@@ -1199,27 +1229,27 @@ objStatus < B16 >
     }
 
     await add('S', 'Berlin\nHamburg\nBad Doberan\n');
-    expect(line(), 'S set < … >');
+    expect(line(), 'Menge');
     await tap(find.text('OK'));
     await add('D');
     await tap(find.text('Menge'));
     await t.enterText(paste, 'Nord\tOst\tSüd\tWest\n');
     await t.pumpAndSettle();
-    expect(line(), 'D set < … >');
+    expect(line(), 'Menge 4 Einträge');
     await tap(find.text('1 Eintrag mit 4 Teilen'));
-    expect(line(), 'D set[4] < … >');
+    expect(line(), 'Menge 1 Eintrag mit 4 Teilen');
     await tap(find.text('4 Einträge'));
     await tap(find.text('OK'));
     await add('E');
     await tap(find.text('Menge'));
     await tap(find.text('2'));
-    expect(line(), 'E set[2] < … >');
+    expect(line(), 'Menge 2');
     await t.enterText(paste, 'P1\tW1\nP1\tW2\nP2\tW1');
     await tap(find.text('OK'));
 
     // values pasted, the sets follow
     await add('c', '8\t6\t10\t9\n9\t12\t13\t7,5\n1.014,5\t9\t16\t5\n');
-    expect(line(), 'c[S,D] < … >');
+    expect(line(), 'Parameter S,D');
     await shot(t, '23-pasted');
     await tap(find.text('OK'));
     expect(d.text, '''
@@ -1242,12 +1272,12 @@ c[S,D] <
     expect(find.text('Den Namen S gibt es schon.'), findsOneWidget);
     await t.enterText(name, 'f');
     await t.pumpAndSettle();
-    expect(line(), 'f < … >');
+    expect(line(), 'Parameter');
     for (final n in ['S', 'D']) {
       await tap(find.byTooltip('Menge hinzufügen'));
       await tap(find.text(n).last);
     }
-    expect(line(), 'f[S,D] < … >');
+    expect(line(), 'Parameter S D');
     expect(grid().widget.rowCount, 3);
     await shot(t, '24-preview');
     grid().widget.onEdit!([const CellEdit(1, 2, '4,5')]);
@@ -1267,7 +1297,7 @@ c[S,D] <
     await tap(find.text('Nur einzelne Werte angeben, sonst'));
     await t.enterText(find.byKey(const ValueKey('data.other')), '1,5');
     await t.pumpAndSettle();
-    expect(line(), 'h[E] = 1.5 indices < … >');
+    expect(line(), 'Parameter E');
     await tap(find.text('OK'));
     expect(d.text, endsWith('h[E] = 1.5 indices <\n>\n'));
     final text = d.text;

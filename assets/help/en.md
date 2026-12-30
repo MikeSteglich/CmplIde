@@ -239,6 +239,7 @@ An XlsData file (`.xdat`) connects the model with an Excel file. The model reads
 
 In the form at the left, you specify which cells are read and written:
 
+- **Excel file:** In the list at the top of the form, you choose a file of the folder, create a new one or load one from another place.
 - **Input:** sets and parameters, for example `S set` or `a[S]`
 - **Output:** results, for example `x[S,D].activity`
 
