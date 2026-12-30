@@ -13,3 +13,7 @@ Whoever offers the web version to others usually needs a legal notice and a priv
 Without the setup script: put them beside `index.html` of the web version.
 
 Cmpl Studio shows a link for each page the server has. The English pages are optional, without them the German ones are shown. The link to the source code is always there, as the AGPL requires. Whoever changes Cmpl Studio changes `sourceCode` in `lib/ui/legal.dart` to the own source code.
+
+## Website
+
+The website of CMPL (`website/`) has a name of its own and needs its own privacy policy: templates are in [`website/`](website/). Fill them in as above and put them into `/etc/cmplServer/legal/site/`. The legal notice of the web version is used for the website, too, unless there is another one in that folder.

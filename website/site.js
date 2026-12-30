@@ -35,6 +35,11 @@ const preferred = navigator.languages.map(wanted).find(l => l) ?? 'en';
 function show(lang) {
   document.documentElement.lang = lang;
   for (const e of parts) e.textContent = texts[lang][e.dataset.t] ?? texts.en[e.dataset.t];
+  // pictures with German texts
+  for (const e of document.querySelectorAll('img[data-de]')) {
+    e.dataset.en ??= e.getAttribute('src');
+    e.src = e.dataset[lang];
+  }
   document.title = texts[lang].pageTitle ?? texts.en.pageTitle;
   document.getElementById('langs').replaceChildren(...Object.entries(names).map(([l, name]) => {
     const b = document.createElement('button');
