@@ -934,7 +934,7 @@ class AppState extends ChangeNotifier {
       // the files of a new model have its name only until it is saved
       final follows = !untitled
           ? namedByModel(model, text, f)
-          : !books.contains(f) && _baseName(f) == _baseName(model);
+          : _baseName(f) == _baseName(model);
       result.add((
         name: f,
         to: follows ? '${p.withoutExtension(as)}${p.extension(f)}' : f,
@@ -943,8 +943,23 @@ class AppState extends ChangeNotifier {
     return result;
   }
 
-  /// The model as on the screen for a copy beside [files]. A new model names them after itself, that changes with it.
-  Future<Uint8List> modelBeside(
+  /// The file [name] of [model] as on the screen for a copy beside [files]. Those of a new model are named after it, that
+  /// changes with it - in the model and, for the Excel file, in the XlsData file.
+  Future<Uint8List> contentBeside(
+    String name,
+    String model,
+    Iterable<({String name, String to})> files,
+  ) async {
+    if (name == model) return _modelBeside(model, files);
+    final bytes = await contentOf(name);
+    final book = bookOf[name];
+    final to = files.where((f) => f.name == book).firstOrNull?.to;
+    if (!untitled || to == null || to == book) return bytes;
+    final file = FileText.decode(bytes);
+    return Uint8List.fromList(file.encode(renameWorkbook(file.text, to)));
+  }
+
+  Future<Uint8List> _modelBeside(
     String model,
     Iterable<({String name, String to})> files,
   ) async {
@@ -1121,6 +1136,12 @@ class AppState extends ChangeNotifier {
         if (n.isNotEmpty) n,
     ];
   }
+
+  /// texts of the XlsData files of the models shown that name the Excel file [from], with [to] in its place
+  Future<Map<String, String>> withBook(String from, String to) async => {
+    for (final f in {for (final m in models) ...m.shown})
+      if (bookOf[f] == from) f: renameWorkbook(await _textOf(f), to),
+  };
 
   Future<void> renameInModel(String model, String from, String to) async {
     final d = await _openText(model);

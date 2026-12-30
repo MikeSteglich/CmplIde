@@ -7,6 +7,7 @@ import 'package:cmpl_ide/backend/files_io.dart';
 import 'package:cmpl_ide/model/cmpl_model.dart';
 import 'package:cmpl_ide/ui/main_screen.dart';
 import 'package:cmpl_ide/ui/studio_app.dart';
+import 'package:cmpl_ide/xls/new_book.dart';
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -86,8 +87,9 @@ void main() {
     }
   });
 
-  Future<void> settle(WidgetTester t) async {
-    for (var i = 0; i < 120; i++) {
+  /// Nearly each step with a file needs a turn. Saving as a bundle takes about 100 of them, more on a slow disk.
+  Future<void> settle(WidgetTester t, {int turns = 120}) async {
+    for (var i = 0; i < turns; i++) {
       await t.runAsync(
         // files take longer on Windows, above all with a virus scanner
         () => Future<void>.delayed(
@@ -132,7 +134,7 @@ void main() {
   Future<void> saveAs(WidgetTester t, String kind) async {
     await menu(t, 'Speichern unter …');
     await t.tap(find.textContaining(kind));
-    await settle(t);
+    await settle(t, turns: kind == 'CMPL-Mappe' ? 400 : 120);
   }
 
   final windows = TargetPlatformVariant.only(TargetPlatform.windows);
@@ -532,6 +534,78 @@ void main() {
     await settle(t);
   }, variant: windows);
 
+  testWidgets('a loaded Excel file keeps its name in a new model', (t) async {
+    final bytes = newWorkbook(['Tabelle1']);
+    File(p.join(other.path, 'Werte 2026.xlsx')).writeAsBytesSync(bytes);
+    await start(t);
+    await menu(t, 'Neues Modell');
+    state.current!.editor.text = '%xlsdata\n$model';
+    await settle(t);
+    state.toggleExpanded('Unbenannt.cmpl');
+    await t.pump();
+    await t.tap(find.text('Unbenannt.xdat').first);
+    await settle(t);
+    await t.tap(find.text('Neu erzeugen'));
+    await settle(t);
+    panels.open = p.join(other.path, 'Werte 2026.xlsx');
+    await t.tap(find.text('Unbenannt.xlsx').first);
+    await settle(t);
+    expect(find.textContaining('behält ihren Namen'), findsOneWidget);
+    await t.tap(find.text('Laden …'));
+    await settle(t);
+    expect(state.missing, isEmpty);
+    expect(state.currentFile!.name, 'Werte 2026.xlsx');
+    expect(state.bookOf['Unbenannt.xdat'], 'Werte 2026.xlsx');
+    expect(find.text('Unbenannt.xlsx'), findsNothing);
+    final to = Directory(p.join(other.path, 'to'))..createSync();
+    panels.save = p.join(to.path, 'plan.cmpl');
+    await saveAs(t, 'CMPL-Modell');
+    expect(names(to), ['Werte 2026.xlsx', 'plan.cmpl', 'plan.xdat']);
+    expect(read(to, 'plan.xdat'), contains('file < Werte 2026.xlsx >'));
+    expect(state.missing, isEmpty);
+    await t.pump(const Duration(seconds: 5));
+  }, variant: windows);
+
+  testWidgets('a loaded Excel file does not replace another one unasked', (
+    t,
+  ) async {
+    final mine = newWorkbook(['Mine']), loaded = newWorkbook(['Loaded']);
+    final place = File(p.join(dir.path, 'w.xlsx'));
+    File(p.join(other.path, 'w.xlsx')).writeAsBytesSync(loaded);
+    panels.open = p.join(other.path, 'w.xlsx');
+    const xdat = '@source\n%file < x.xlsx >\n';
+    write(dir, 'x.cmpl', '%xlsdata x.xdat\n$model');
+    write(dir, 'x.xdat', xdat);
+    write(dir, 'y.xdat', xdat);
+    for (final (answer, content) in [
+      ('Abbrechen', mine),
+      ('Vorhandene verwenden', mine),
+      ('Ersetzen', loaded),
+    ]) {
+      place.writeAsBytesSync(mine);
+      await start(t, path: p.join(dir.path, 'x.cmpl'));
+      state.toggleExpanded('x.cmpl');
+      await t.pump();
+      await t.tap(find.text('x.xlsx'));
+      await settle(t);
+      await t.tap(find.text('Laden …'));
+      await settle(t);
+      await t.tap(find.text(answer));
+      await settle(t);
+      expect(place.readAsBytesSync(), content, reason: answer);
+      if (answer == 'Abbrechen') {
+        expect(state.missing, {'x.xlsx'});
+        continue;
+      }
+      expect(state.bookOf['x.xdat'], 'w.xlsx');
+      expect(state.missing, isNot(contains('w.xlsx')));
+      expect(state.currentFile!.name, 'w.xlsx');
+      expect(state.documents['x.xdat']!.text, '@source\n%file < w.xlsx >\n');
+      expect(read(dir, 'x.xdat'), xdat, reason: 'changed only in the editor');
+      expect(state.documents.containsKey('y.xdat'), isFalse);
+    }
+  }, variant: windows);
+
   testWidgets('a new model with an Excel file keeps its names together', (
     t,
   ) async {
@@ -549,8 +623,33 @@ void main() {
     }
     panels.save = p.join(other.path, 'plan.cmpl');
     await saveAs(t, 'CMPL-Modell');
-    expect(names(other), ['Unbenannt.xlsx', 'plan.cmpl', 'plan.xdat']);
+    expect(names(other), ['plan.cmpl', 'plan.xdat', 'plan.xlsx']);
+    expect(read(other, 'plan.xdat'), contains('file < plan.xlsx >'));
+    expect(state.bookOf['plan.xdat'], 'plan.xlsx');
     expect(read(other, 'plan.cmpl'), startsWith('%xlsdata plan.xdat\n'));
+    expect(state.missing, isEmpty);
+    await t.pump(const Duration(seconds: 5));
+  }, variant: windows);
+
+  testWidgets('a new model with an Excel file as a bundle', (t) async {
+    await start(t);
+    await menu(t, 'Neues Modell');
+    state.current!.editor.text = '%xlsdata Unbenannt.xdat\n$model';
+    await settle(t);
+    state.toggleExpanded('Unbenannt.cmpl');
+    await t.pump();
+    for (final name in ['Unbenannt.xdat', 'Unbenannt.xlsx']) {
+      await t.tap(find.text(name).first);
+      await settle(t);
+      await t.tap(find.text('Neu erzeugen'));
+      await settle(t);
+    }
+    panels.save = p.join(other.path, 'plan.cmplz');
+    await saveAs(t, 'CMPL-Mappe');
+    final now = inBundle(other, 'plan.cmplz');
+    expect(now.keys, {'plan.cmpl', 'plan.xdat', 'plan.xlsx'});
+    expect(now['plan.cmpl'], startsWith('%xlsdata plan.xdat\n'));
+    expect(now['plan.xdat'], contains('file < plan.xlsx >'));
     expect(state.missing, isEmpty);
     await t.pump(const Duration(seconds: 5));
   }, variant: windows);
