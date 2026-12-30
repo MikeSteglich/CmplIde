@@ -226,6 +226,7 @@ Without a file name, `%data` reads the file with the name of the model. To read 
 
 - **Table or text:** You change the view at the top right. Both show the same file.
 - **Paste from Excel:** Copied cells can be pasted into the table.
+- **New sets and parameters:** With +, you choose the kind and the sets. If you paste values from Excel there, the app suggests sets that fit.
 - **Only a few values:** `a[S,D] = 0 indices < 1 2 5 >` sets the value for 1, 2 to 5 and all others to 0.
 
 # excel | Data from Excel
@@ -241,7 +242,7 @@ In the form at the left, you specify which cells are read and written:
 - **Input:** sets and parameters, for example `S set` or `a[S]`
 - **Output:** results, for example `x[S,D].activity`
 
-Enter the name and drag over the cells in the sheet at the right. A set must come before the parameters that use it.
+Add an entry with +: choose the kind, enter the name and drag over the cells in the sheet at the right. The rank of a set follows from the cells, for parameters and results the app suggests sets that fit. A set must come before the parameters that use it.
 
 - After solving, the results are in the cells. The Excel file only changes when you save.
 - Cells with formulas are not overwritten.

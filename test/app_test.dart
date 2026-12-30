@@ -349,7 +349,7 @@ void main() {
       expect(d.text, data);
 
       // new entry of a set, the table over it gets a column
-      await t.tap(find.text('D'));
+      await t.tap(find.text('D set'));
       await t.pump();
       await t.tap(find.text('Eintrag hinzufügen'));
       await t.pumpAndSettle();
@@ -993,6 +993,8 @@ void main() {
     await t.pumpAndSettle();
     expect((name, d.text), (name, text), reason: 'unreadable');
     await drag(s1, s3);
+    await t.ensureVisible(find.text('OK'));
+    await t.pumpAndSettle();
     await t.tap(find.text('OK'));
     await t.pumpAndSettle();
     expect(name, findsNothing);
@@ -1005,9 +1007,11 @@ void main() {
     );
 
     // change it, then cancel another change
+    await t.ensureVisible(find.byTooltip('Bereich ändern'));
+    await t.pumpAndSettle();
     await t.tap(find.byTooltip('Bereich ändern'));
     await t.pumpAndSettle();
-    expect(value(name), 'T set');
+    expect(value(name), 'T');
     await t.tapAt(s1);
     await t.pumpAndSettle();
     final one = value(cells);
@@ -1023,6 +1027,8 @@ void main() {
     await t.pumpAndSettle();
     expect(d.text, contains('T set < $one >'));
     final before = d.text;
+    await t.ensureVisible(find.byTooltip('Bereich ändern'));
+    await t.pumpAndSettle();
     await t.tap(find.byTooltip('Bereich ändern'));
     await t.pumpAndSettle();
     await t.tapAt(s3);
@@ -1033,6 +1039,8 @@ void main() {
     expect(name, findsNothing);
 
     // open fields do not survive undoing their element
+    await t.ensureVisible(find.byTooltip('Bereich ändern'));
+    await t.pumpAndSettle();
     await t.tap(find.byTooltip('Bereich ändern'));
     await t.pumpAndSettle();
     book.undo();
@@ -1041,6 +1049,258 @@ void main() {
     book.undo();
     await t.pumpAndSettle();
     expect((d.text, book.pick), (text, null));
+    await finish(t);
+  });
+
+  testWidgets('sets, parameters and outputs of an XlsData file', (t) async {
+    File('test/data/excel/transport.xlsx').copySync('${dir.path}/t.xlsx');
+    File(
+      '${dir.path}/t.xdat',
+    ).writeAsStringSync('source\nfile < t.xlsx >\nsheet < Transport >\n');
+    File('${dir.path}/t.cmpl').writeAsStringSync(
+      File(
+        'test/data/excel/transport-excel.cmpl',
+      ).readAsStringSync().replaceFirst('transport.xdat', 't.xdat'),
+    );
+    await start(t);
+    t.view.physicalSize = const Size(1280, 1200);
+    await t.runAsync(() => state.open('t.xdat'));
+    await until(t, () => state.workbooks.isNotEmpty);
+    final d = state.current!;
+    final name = find.byKey(const ValueKey('xls.name'));
+    final cells = find.byKey(const ValueKey('xls.cells'));
+    String line() =>
+        t.widget<Text>(find.byKey(const ValueKey('element.line'))).data!;
+    Future<void> tap(Finder f) async {
+      await t.ensureVisible(f);
+      await t.pumpAndSettle();
+      await t.tap(f);
+      await t.pumpAndSettle();
+    }
+
+    Future<void> add(int section, String n, String c) async {
+      await tap(find.byTooltip('Bereich hinzufügen').at(section));
+      if (n.isNotEmpty) await t.enterText(name, n);
+      await t.enterText(cells, c);
+      await t.pumpAndSettle();
+    }
+
+    // the first one is a set, in a single row its cells or one entry
+    await add(0, 'S', 'A4:A6');
+    expect(line(), 'S set < A4:A6 >');
+    await tap(find.text('OK'));
+    await add(0, 'D', 'B3:E3');
+    expect(line(), 'D < B3:E3 >', reason: 'now a parameter, no set fits');
+    expect(find.textContaining('Keine Mengen passen zu 1 × 4'), findsOneWidget);
+    await tap(find.text('Menge'));
+    expect(line(), 'D set < B3:E3 >');
+    await tap(find.text('1 Eintrag mit 4 Teilen'));
+    expect(line(), 'D set[4] < B3:E3 >');
+    await tap(find.text('4 Einträge'));
+    await t.enterText(cells, 'A4:B6');
+    await t.pumpAndSettle();
+    expect(line(), 'D set[2] < A4:B6 >');
+    await t.enterText(cells, 'B3:E3');
+    await tap(find.text('OK'));
+
+    // parameters
+    await add(0, 'c', 'B4:E6');
+    expect(line(), 'c[S,D] < B4:E6 >');
+    expect(find.text('Passt: Zeilen (3) = S, Spalten (4) = D'), findsOneWidget);
+    await shot(t, '20-parameter');
+    await tap(find.byIcon(Icons.close).last);
+    expect(line(), 'c[S] < B4:E6 >');
+    expect(find.textContaining('S passt nicht'), findsOneWidget);
+    await tap(find.byTooltip('Menge hinzufügen'));
+    await tap(find.text('D').last);
+    await tap(find.text('OK'));
+    await add(0, 'a[S]', 'F4:F6'); // typed as in the file
+    expect(t.widget<TextField>(name).controller!.text, 'a');
+    await tap(find.text('OK'));
+    await add(0, 'b', 'B7:E7');
+    await tap(find.text('OK'));
+
+    // outputs
+    await add(1, 'x', 'B10:E12');
+    expect(line(), 'x[S,D].activity < B10:E12 >');
+    await tap(find.byKey(const ValueKey('xls.attribute')));
+    await shot(t, '21-attributes');
+    await tap(find.text('marginal'));
+    expect(line(), 'x[S,D].marginal < B10:E12 >');
+    await tap(find.byKey(const ValueKey('xls.attribute')));
+    await tap(find.text('activity').last);
+    await tap(find.text('OK'));
+    await tap(find.byTooltip('Bereich hinzufügen').at(1));
+    await tap(find.text('Info zur Lösung'));
+    expect(name, findsNothing);
+    await t.enterText(cells, 'B16');
+    await tap(find.byKey(const ValueKey('xls.info')));
+    await shot(t, '22-info');
+    await tap(find.text('objStatus'));
+    expect(line(), 'objStatus < B16 >');
+    await tap(find.text('OK'));
+    expect(d.text, '''
+source
+file < t.xlsx >
+sheet < Transport >
+
+input
+S set < A4:A6 >
+D set < B3:E3 >
+c[S,D] < B4:E6 >
+a[S] < F4:F6 >
+b[D] < B7:E7 >
+
+output
+x[S,D].activity < B10:E12 >
+objStatus < B16 >
+''');
+
+    // opened and taken over again nothing changes
+    final text = d.text;
+    for (final n in ['D set', 'c[S,D]', 'x[S,D].activity', 'objStatus']) {
+      await tap(find.text(n));
+      await tap(find.byTooltip('Bereich ändern'));
+      await tap(find.text('OK'));
+      expect(d.text, text, reason: n);
+    }
+    await tap(find.text('Lösen'));
+    await until(t, () => state.running);
+    await until(t, () => !state.running);
+    expect(state.messages, isEmpty);
+    expect(state.status, RunStatus.solved);
+    await finish(t);
+  }, skip: home == null);
+
+  testWidgets('new sets and parameters of a CmplData file', (t) async {
+    File('${dir.path}/n.cdat').writeAsStringSync('');
+    await start(t);
+    t.view.physicalSize = const Size(1280, 1200);
+    await t.runAsync(() => state.open('n.cdat'));
+    await t.pumpAndSettle();
+    final d = state.current!;
+    final name = find.byKey(const ValueKey('data.name'));
+    final paste = find.byKey(const ValueKey('data.paste'));
+    String line() =>
+        t.widget<Text>(find.byKey(const ValueKey('element.line'))).data!;
+    DataGridState grid() => t.state(find.byType(DataGrid));
+    Future<void> tap(Finder f) async {
+      await t.ensureVisible(f);
+      await t.pumpAndSettle();
+      await t.tap(f);
+      await t.pumpAndSettle();
+    }
+
+    Future<void> add(String n, [String? values]) async {
+      await tap(find.byTooltip('Neues Element'));
+      await t.enterText(name, n);
+      if (values != null) await t.enterText(paste, values);
+      await t.pumpAndSettle();
+    }
+
+    await add('S', 'Berlin\nHamburg\nBad Doberan\n');
+    expect(line(), 'S set < … >');
+    await tap(find.text('OK'));
+    await add('D');
+    await tap(find.text('Menge'));
+    await t.enterText(paste, 'Nord\tOst\tSüd\tWest\n');
+    await t.pumpAndSettle();
+    expect(line(), 'D set < … >');
+    await tap(find.text('1 Eintrag mit 4 Teilen'));
+    expect(line(), 'D set[4] < … >');
+    await tap(find.text('4 Einträge'));
+    await tap(find.text('OK'));
+    await add('E');
+    await tap(find.text('Menge'));
+    await tap(find.text('2'));
+    expect(line(), 'E set[2] < … >');
+    await t.enterText(paste, 'P1\tW1\nP1\tW2\nP2\tW1');
+    await tap(find.text('OK'));
+
+    // values pasted, the sets follow
+    await add('c', '8\t6\t10\t9\n9\t12\t13\t7,5\n1.014,5\t9\t16\t5\n');
+    expect(line(), 'c[S,D] < … >');
+    await shot(t, '23-pasted');
+    await tap(find.text('OK'));
+    expect(d.text, '''
+S set < Berlin Hamburg "Bad Doberan" >
+D set < Nord Ost Süd West >
+E set[2] <
+  P1 W1
+  P1 W2
+  P2 W1
+>
+c[S,D] <
+  8 6 10 9
+  9 12 13 7.5
+  1014.5 9 16 5
+>
+''');
+
+    // the sets chosen, the values changed in the table before it is taken over
+    await add('S');
+    expect(find.text('Den Namen S gibt es schon.'), findsOneWidget);
+    await t.enterText(name, 'f');
+    await t.pumpAndSettle();
+    expect(line(), 'f < … >');
+    for (final n in ['S', 'D']) {
+      await tap(find.byTooltip('Menge hinzufügen'));
+      await tap(find.text(n).last);
+    }
+    expect(line(), 'f[S,D] < … >');
+    expect(grid().widget.rowCount, 3);
+    await shot(t, '24-preview');
+    grid().widget.onEdit!([const CellEdit(1, 2, '4,5')]);
+    await t.pumpAndSettle();
+    await t.enterText(name, 'g');
+    await t.pumpAndSettle();
+    expect(grid().widget.text(1, 2), '4.5', reason: 'values stay');
+    expect(d.text, isNot(contains('g[S')));
+    await tap(find.text('OK'));
+    expect(
+      d.text,
+      endsWith('g[S,D] <\n  0 0 0 0\n  0 4.5 0 0\n  0 0 0 0\n>\n'),
+    );
+
+    // only some values, and nothing of a cancelled one
+    await add('h[E]');
+    await tap(find.text('Nur einzelne Werte angeben, sonst'));
+    await t.enterText(find.byKey(const ValueKey('data.other')), '1,5');
+    await t.pumpAndSettle();
+    expect(line(), 'h[E] = 1.5 indices < … >');
+    await tap(find.text('OK'));
+    expect(d.text, endsWith('h[E] = 1.5 indices <\n>\n'));
+    final text = d.text;
+    await add('z');
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect((d.text, name.evaluate().length), (text, 0));
+
+    // a single value, then as cmpl reads the file
+    await add('n', '12');
+    await tap(find.text('OK'));
+    expect(d.text, endsWith('n < 12 >\n'));
+    d.editor.undo();
+    await t.pumpAndSettle();
+    expect(d.text, text, reason: 'one step');
+    if (home != null) {
+      final file = Directory.systemTemp.createTempSync('cdat');
+      addTearDown(() => file.deleteSync(recursive: true));
+      File('${file.path}/n.cdat').writeAsStringSync(d.text);
+      File('${file.path}/n.cmpl').writeAsStringSync(
+        '%data n.cdat\npar:\n echo(c["Bad Doberan","Nord"]+g["Hamburg","Ost"]);\n'
+        ' echo(h["P2","W1"]);\n',
+      );
+      final r = await t.runAsync(
+        () => Process.run('$home/bin/cmpl', [
+          'n.cmpl',
+        ], workingDirectory: file.path),
+      );
+      expect(
+        '${r!.stdout}${r.stderr}',
+        allOf(contains('1019'), contains('1.5')),
+      );
+    }
     await finish(t);
   });
 

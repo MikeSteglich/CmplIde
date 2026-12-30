@@ -226,6 +226,7 @@ Sin nombre de archivo, `%data` lee el archivo con el nombre del modelo. Para lee
 
 - **Tabla o texto:** La vista se cambia arriba a la derecha. Ambas muestran el mismo archivo.
 - **Pegar desde Excel:** Las celdas copiadas se pueden pegar en la tabla.
+- **Conjuntos y parámetros nuevos:** con + elige el tipo y los conjuntos. Si pega allí valores de Excel, la aplicación propone conjuntos que encajan.
 - **Solo unos pocos valores:** `a[S,D] = 0 indices < 1 2 5 >` pone el valor para 1, 2 en 5 y todos los demás en 0.
 
 # excel | Datos de Excel
@@ -241,7 +242,7 @@ En el formulario de la izquierda indica qué celdas se leen y se escriben:
 - **Entrada:** conjuntos y parámetros, por ejemplo `S set` o `a[S]`
 - **Salida:** resultados, por ejemplo `x[S,D].activity`
 
-Escriba el nombre y arrastre el ratón sobre las celdas de la hoja de la derecha. Un conjunto debe estar antes de los parámetros que lo usan.
+Añada una entrada con +: elija el tipo, escriba el nombre y arrastre el ratón sobre las celdas de la hoja de la derecha. La dimensión de un conjunto resulta de las celdas; para parámetros y resultados, la aplicación propone conjuntos que encajan. Un conjunto debe estar antes de los parámetros que lo usan.
 
 - Después de resolver, los resultados están en las celdas. El archivo de Excel solo cambia al guardar.
 - Las celdas con fórmulas no se sobrescriben.

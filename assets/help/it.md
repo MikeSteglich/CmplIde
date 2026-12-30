@@ -226,6 +226,7 @@ Senza nome di file, `%data` legge il file con il nome del modello. Per leggere s
 
 - **Tabella o testo:** La visualizzazione si cambia in alto a destra. Entrambe mostrano lo stesso file.
 - **Incollare da Excel:** Le celle copiate si possono incollare nella tabella.
+- **Nuovi insiemi e parametri:** con + si scelgono il tipo e gli insiemi. Se vi si incollano valori da Excel, l’app propone insiemi adatti.
 - **Solo pochi valori:** `a[S,D] = 0 indices < 1 2 5 >` imposta il valore per 1, 2 a 5 e tutti gli altri a 0.
 
 # excel | Dati da Excel
@@ -241,7 +242,7 @@ Nel modulo a sinistra si indica quali celle vengono lette e scritte:
 - **Input:** insiemi e parametri, per esempio `S set` o `a[S]`
 - **Output:** risultati, per esempio `x[S,D].activity`
 
-Inserire il nome e trascinare il mouse sulle celle del foglio a destra. Un insieme deve trovarsi prima dei parametri che lo usano.
+Aggiungere una voce con +: scegliere il tipo, inserire il nome e trascinare il mouse sulle celle del foglio a destra. La dimensione di un insieme risulta dalle celle; per parametri e risultati l’app propone insiemi adatti. Un insieme deve trovarsi prima dei parametri che lo usano.
 
 - Dopo il calcolo i risultati sono nelle celle. Il file Excel cambia solo al momento del salvataggio.
 - Le celle con formule non vengono sovrascritte.

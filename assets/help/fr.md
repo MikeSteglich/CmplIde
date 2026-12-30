@@ -226,6 +226,7 @@ Sans nom de fichier, `%data` lit le fichier qui porte le nom du modèle. Pour ne
 
 - **Tableau ou texte :** Vous changez d’affichage en haut à droite. Les deux montrent le même fichier.
 - **Coller depuis Excel :** Les cellules copiées peuvent être collées dans le tableau.
+- **Nouveaux ensembles et paramètres :** avec +, vous choisissez le type et les ensembles. Si vous y collez des valeurs d’Excel, l’application propose des ensembles qui conviennent.
 - **Peu de valeurs :** `a[S,D] = 0 indices < 1 2 5 >` met la valeur pour 1, 2 à 5 et toutes les autres à 0.
 
 # excel | Données d’Excel
@@ -241,7 +242,7 @@ Dans le formulaire à gauche, vous indiquez quelles cellules sont lues et écrit
 - **Entrée :** ensembles et paramètres, par exemple `S set` ou `a[S]`
 - **Sortie :** résultats, par exemple `x[S,D].activity`
 
-Saisissez le nom et faites glisser la souris sur les cellules de la feuille à droite. Un ensemble doit se trouver avant les paramètres qui l’utilisent.
+Ajoutez une entrée avec + : choisissez le type, saisissez le nom et faites glisser la souris sur les cellules de la feuille à droite. La dimension d’un ensemble résulte des cellules ; pour les paramètres et les résultats, l’application propose des ensembles qui conviennent. Un ensemble doit se trouver avant les paramètres qui l’utilisent.
 
 - Après la résolution, les résultats sont dans les cellules. Le fichier Excel ne change qu’à l’enregistrement.
 - Les cellules qui contiennent des formules ne sont pas remplacées.

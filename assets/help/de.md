@@ -226,6 +226,7 @@ Ohne Dateinamen liest `%data` die Datei mit dem Namen des Modells. Nur einzelne 
 
 - **Tabelle oder Text:** Oben rechts wechseln Sie die Ansicht. Beide zeigen dieselbe Datei.
 - **Aus Excel einfügen:** Kopierte Zellen lassen sich in die Tabelle einfügen.
+- **Neue Mengen und Parameter:** Mit + wählen Sie die Art und die Mengen. Fügen Sie dabei Werte aus Excel ein, schlägt die App passende Mengen vor.
 - **Nur wenige Werte:** `a[S,D] = 0 indices < 1 2 5 >` setzt den Wert für 1, 2 auf 5 und alle anderen auf 0.
 
 # excel | Daten aus Excel
@@ -241,7 +242,7 @@ Im Formular links legen Sie fest, welche Zellen gelesen und beschrieben werden:
 - **Eingabe:** Mengen und Parameter, zum Beispiel `S set` oder `a[S]`
 - **Ausgabe:** Ergebnisse, zum Beispiel `x[S,D].activity`
 
-Tragen Sie den Namen ein und ziehen Sie rechts im Blatt über die Zellen. Eine Menge muss vor den Parametern stehen, die sie benutzen.
+Mit + legen Sie einen Eintrag an: Art wählen, Name eintragen und rechts im Blatt über die Zellen ziehen. Die Dimension einer Menge folgt aus den Zellen, für Parameter und Ergebnisse schlägt die App passende Mengen vor. Eine Menge muss vor den Parametern stehen, die sie benutzen.
 
 - Nach dem Lösen stehen die Ergebnisse in den Zellen. Die Excel-Datei ändert sich erst beim Speichern.
 - Zellen mit Formeln werden nicht überschrieben.

@@ -305,7 +305,7 @@ class DataGridState extends State<DataGrid> {
   Widget _cell(int r, int c) {
     final header = r < 0 || c < widget.headerColumns;
     final selected = r >= 0 && r == row && c == column;
-    final numeric = widget.numeric(r < 0 ? 0 : r, c) && (widget.rowCount > 0);
+    final numeric = widget.rowCount > 0 && widget.numeric(r < 0 ? 0 : r, c);
     if (selected && _editing) {
       return DecoratedBox(
         decoration: BoxDecoration(

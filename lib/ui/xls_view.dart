@@ -9,8 +9,10 @@ import '../app_state.dart';
 import '../document.dart';
 import '../model/cmpl_data.dart';
 import '../model/cmpl_model.dart';
+import '../model/element_entry.dart';
 import '../xls/workbook.dart';
 import '../xls/xlsdata.dart';
+import 'element_fields.dart';
 import 'sheet_view.dart';
 import 'theme.dart';
 
@@ -31,12 +33,59 @@ class _Draft {
   final String percent;
   final name = TextEditingController(), cells = TextEditingController();
   final nameFocus = FocusNode(), cellsFocus = FocusNode();
+  final buttons = GlobalKey();
   WorkbookFile? book;
   String? error;
+
+  bool first = true; // input: a set, output: values of variables or constraints
+  int rank = 1; // of a set whose cells cannot be read
+  bool single = false; // the cells of a single row are one entry of a set
+  List<String>? sets; // null: those that fit the cells
+  String attribute = xlsAttributes.first, info = xlsInfos.first;
+  bool raw = false; // an entry in another form, only its text can be changed
+
   _Draft(this.input, this.percent, [this.line, this.before]);
 
+  bool get isInfo => !input && !first && !raw;
+
   bool get complete =>
-      name.text.trim().isNotEmpty && cells.text.trim().isNotEmpty;
+      (isInfo || name.text.trim().isNotEmpty) && cells.text.trim().isNotEmpty;
+
+  /// Takes the parts of an entry from [text]. While a name is typed only a text with more than a name counts.
+  void read(String text, {bool typed = false}) {
+    if (!input && xlsInfos.contains(text.trim())) {
+      if (typed) return; // may also be the name of a variable
+      first = false;
+      info = text.trim();
+      return;
+    }
+    final e = ElementEntry.parse(text, output: !input);
+    if (e == null) {
+      if (typed) return;
+      raw = true;
+      name.text = text;
+      return;
+    }
+    if (typed && !e.isSet && e.sets.isEmpty && e.attribute == null) return;
+    // [2] typed after "S set", which has been taken over already
+    if (typed && input && first && int.tryParse(e.sets.join()) != null) {
+      rank = int.parse(e.sets.join()).clamp(1, 99);
+      single = rank > 1;
+      name.text = e.name;
+      return;
+    }
+    name.value = TextEditingValue(
+      text: e.name,
+      selection: TextSelection.collapsed(offset: e.name.length),
+    );
+    if (input && (!typed || e.isSet || e.sets.isNotEmpty)) first = e.isSet;
+    if (e.isSet) {
+      rank = e.rank;
+      single = e.rank > 1;
+    }
+    if (e.sets.isNotEmpty) sets = e.sets;
+    attribute = e.attribute ?? attribute;
+  }
 
   void dispose() {
     name.dispose();
@@ -48,10 +97,6 @@ class _Draft {
 
 class _XlsViewState extends State<XlsView> {
   static Color _c(int light, int dark) => Color(Ui.dark ? dark : light);
-  static Color get _set => _c(0xFF7B5CC4, 0xFFB79CF0);
-  static Color get _setFill => _c(0xFFEFEAFA, 0xFF352C4C);
-  static Color get _data => _c(0xFF1D5FD1, 0xFF7AAAF8);
-  static Color get _dataFill => _c(0xFFE6EEFC, 0xFF23344F);
   static Color get _out => _c(0xFFC25A0E, 0xFFEB9A5C);
   static Color get _outFill => _c(0xFFFCEFE3, 0xFF452F1E);
 
@@ -163,7 +208,9 @@ class _XlsViewState extends State<XlsView> {
     _connect(draft, plan, book);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _draft == draft) {
-        (draft.line == null ? draft.nameFocus : draft.cellsFocus)
+        (draft.line == null && !draft.isInfo
+                ? draft.nameFocus
+                : draft.cellsFocus)
             .requestFocus();
       }
     });
@@ -190,11 +237,13 @@ class _XlsViewState extends State<XlsView> {
           );
           draft.error = null;
         }),
-        onDone: () =>
-            (draft.name.text.trim().isEmpty
-                    ? draft.nameFocus
-                    : draft.cellsFocus)
-                .requestFocus(),
+        onDone: () {
+          (draft.name.text.trim().isEmpty && !draft.isInfo
+                  ? draft.nameFocus
+                  : draft.cellsFocus)
+              .requestFocus();
+          if (draft.complete) ElementFields.show(draft.buttons);
+        },
       ),
     );
   }
@@ -209,6 +258,8 @@ class _XlsViewState extends State<XlsView> {
 
   void _add(bool input, XlsDataPlan? plan, WorkbookFile? book) {
     final draft = _Draft(input, _percent);
+    // the sets come first
+    draft.first = !input || plan == null || !plan.ranges.any(_isInputSet);
     // several marked cells are most likely meant
     if (book != null && book.cell != book.end) {
       draft.cells.text = _marked(plan, book) ?? '';
@@ -216,10 +267,67 @@ class _XlsViewState extends State<XlsView> {
     _start(draft, plan, book);
   }
 
+  bool _isInputSet(CellRange r) => r.input && _isSet(r);
+
+  /// sets of the file with the number of their entries, for an input only those before it
+  List<KnownSet> _known(_Draft draft, XlsDataPlan? plan) {
+    final sets = <KnownSet>[];
+    for (final r in plan?.ranges ?? const <CellRange>[]) {
+      if (!_isInputSet(r)) continue;
+      if (draft.input && draft.line != null && r.line >= draft.line!) continue;
+      final head = _lines[r.line - 1].split('<').first.trim();
+      final e = ElementEntry.parse(
+        head.startsWith('%') ? head.substring(1) : head,
+      );
+      if (e == null || !e.isSet) continue;
+      sets.removeWhere((s) => s.name == e.name);
+      final cells = (r.row2 - r.row1 + 1) * (r.col2 - r.col1 + 1);
+      sets.add((name: e.name, size: cells ~/ e.rank));
+    }
+    return sets;
+  }
+
+  /// rows and columns of the cells in the field, null if they cannot be read
+  (int, int)? _size(_Draft draft) {
+    final r = parseReference(draft.cells.text, '');
+    if (r == null) return null;
+    final (a, b) = r;
+    return ((a.$2 - b.$2).abs() + 1, (a.$3 - b.$3).abs() + 1);
+  }
+
+  List<String> _setsOf(_Draft draft, XlsDataPlan? plan) {
+    if (draft.sets case final sets?) return sets;
+    final size = _size(draft);
+    if (size == null) return const [];
+    return fittingSets(_known(draft, plan), size.$1, size.$2).firstOrNull ??
+        const [];
+  }
+
+  int _rankOf(_Draft draft) => switch (_size(draft)) {
+    (final rows, final columns) => rankOf(rows, columns, single: draft.single),
+    null => draft.rank,
+  };
+
+  /// text of the entry before the <
+  String _head(_Draft draft, XlsDataPlan? plan) {
+    final n = draft.name.text.trim();
+    final name = n.startsWith('%') ? n.substring(1) : n;
+    if (draft.raw) return name;
+    if (draft.isInfo) return draft.info;
+    if (draft.input && draft.first) {
+      return ElementEntry(name, rank: _rankOf(draft)).toString();
+    }
+    return ElementEntry(
+      name,
+      sets: _setsOf(draft, plan),
+      attribute: draft.input ? null : draft.attribute,
+    ).toString();
+  }
+
   /// Takes over the fields. An element that cannot be read stays open with the reason.
   void _apply(_Draft draft, XlsDataPlan? plan, WorkbookFile? book) {
     if (!draft.complete) return;
-    final name = draft.name.text.trim(), cells = draft.cells.text.trim();
+    final cells = draft.cells.text.trim();
     final sheet = book == null
         ? null
         : parseReference(cells, _sheetOf(plan, book))?.$1.$1;
@@ -229,8 +337,7 @@ class _XlsViewState extends State<XlsView> {
       );
       return;
     }
-    final text =
-        '${draft.percent}${name.startsWith('%') ? name.substring(1) : name} < $cells >';
+    final text = '${draft.percent}${_head(draft, plan)} < $cells >';
     final edit = draft.line == null
         ? _appended(draft.input ? 'input' : 'output', text)
         : _replaced(draft.line!, text);
@@ -363,13 +470,13 @@ class _XlsViewState extends State<XlsView> {
   Color _color(CellRange r) => !r.input
       ? _out
       : _isSet(r)
-      ? _set
-      : _data;
+      ? ElementFields.setColor
+      : ElementFields.dataColor;
   Color _fill(CellRange r) => !r.input
       ? _outFill
       : _isSet(r)
-      ? _setFill
-      : _dataFill;
+      ? ElementFields.setFill
+      : ElementFields.dataFill;
 
   Widget _form(
     XlsDataPlan? plan,
@@ -512,114 +619,150 @@ class _XlsViewState extends State<XlsView> {
 
   Widget _fields(_Draft draft, XlsDataPlan? plan, WorkbookFile? book) {
     final s = state.strings;
-    final mac = defaultTargetPlatform == TargetPlatform.macOS;
-    const key = LogicalKeyboardKey.keyZ;
     void apply() => _apply(draft, plan, book);
+    void change(VoidCallback f) => setState(() {
+      f();
+      draft.error = null;
+    });
+    void choose(VoidCallback f) {
+      change(f);
+      if (draft.complete) ElementFields.show(draft.buttons);
+    }
+
     Widget field(
       String label,
       TextEditingController c,
       FocusNode focus,
       ValueChanged<String> onChanged,
       VoidCallback onDone, {
-      Key? key,
-    }) => Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: TextField(
-        key: key,
-        controller: c,
-        focusNode: focus,
-        onChanged: onChanged,
-        onEditingComplete: onDone,
-        // the field keeps the focus while the mouse chooses the cells
-        onTapOutside: (_) {},
-        style: TextStyle(fontSize: 12, fontFamily: Ui.monospace),
-        decoration: InputDecoration(
-          labelText: label,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 8,
-            vertical: 10,
+      required Key key,
+      String? size,
+    }) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ElementFields.label(label),
+        SizedBox(
+          height: ElementFields.height,
+          child: TextField(
+            key: key,
+            controller: c,
+            focusNode: focus,
+            onChanged: onChanged,
+            onEditingComplete: onDone,
+            // the field keeps the focus while the mouse chooses the cells
+            onTapOutside: (_) {},
+            autocorrect: false,
+            enableSuggestions: false,
+            style: ElementFields.mono,
+            decoration: InputDecoration(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 8,
+                vertical: 9,
+              ),
+              suffixIcon: size == null
+                  ? null
+                  : Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Text(size, style: Ui.small),
+                    ),
+              suffixIconConstraints: const BoxConstraints(),
+            ),
           ),
         ),
-      ),
+      ],
     );
-    return CallbackShortcuts(
-      bindings: {const SingleActivator(LogicalKeyboardKey.escape): _finish},
-      // undo in the fields, not in the file
-      child: Shortcuts(
-        shortcuts: {
-          SingleActivator(key, meta: mac, control: !mac): const UndoTextIntent(
-            SelectionChangedCause.keyboard,
-          ),
-          SingleActivator(key, meta: mac, control: !mac, shift: true):
-              const RedoTextIntent(SelectionChangedCause.keyboard),
+    final size = _size(draft);
+    final isSet = draft.input && draft.first && !draft.raw;
+    final overSets = !draft.raw && !draft.isInfo && !isSet;
+    return ElementFields.frame([
+      if (!draft.raw)
+        Halves(
+          first: s(draft.input ? 'element.set' : 'xls.values'),
+          second: s(draft.input ? 'element.parameter' : 'xls.info'),
+          value: draft.first,
+          onChanged: (v) => choose(() => draft.first = v),
+        ),
+      if (!draft.isInfo)
+        field(
+          s(draft.input ? 'xls.name' : 'xls.outName'),
+          draft.name,
+          draft.nameFocus,
+          (text) => change(() => draft.read(text, typed: true)),
+          () => draft.complete ? apply() : draft.cellsFocus.requestFocus(),
+          key: const ValueKey('xls.name'),
+        ),
+      field(
+        s(draft.isInfo ? 'xls.cell' : 'xls.range'),
+        draft.cells,
+        draft.cellsFocus,
+        (text) {
+          change(() {});
+          final pick = book?.pick;
+          if (pick == null) return;
+          final now = parseReference(text, _sheetOf(plan, book!));
+          pick.from = now?.$1;
+          pick.to = now?.$2;
+          book.setPick(pick);
         },
-        child: Container(
-          margin: const EdgeInsets.only(top: 4),
-          padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
-          decoration: BoxDecoration(
-            color: Ui.surface,
-            border: Border.all(color: Ui.accent, width: 1.5),
-            borderRadius: BorderRadius.circular(Ui.radius),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              field(
-                s('xls.name'),
-                draft.name,
-                draft.nameFocus,
-                (_) => setState(() => draft.error = null),
-                () =>
-                    draft.complete ? apply() : draft.cellsFocus.requestFocus(),
-                key: const ValueKey('xls.name'),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 3),
-                child: Text(s('xls.addHint'), style: Ui.small),
-              ),
-              field(
-                s('xls.range'),
-                draft.cells,
-                draft.cellsFocus,
-                (text) {
-                  setState(() => draft.error = null);
-                  final pick = book?.pick;
-                  if (pick == null) return;
-                  final now = parseReference(text, _sheetOf(plan, book!));
-                  pick.from = now?.$1;
-                  pick.to = now?.$2;
-                  book.setPick(pick);
-                },
-                () => draft.complete ? apply() : draft.nameFocus.requestFocus(),
-                key: const ValueKey('xls.cells'),
-              ),
-              if (book != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 3),
-                  child: Text(s('xls.pick'), style: Ui.small),
-                ),
-              if (draft.error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(draft.error!, style: TextStyle(color: Ui.error)),
-                ),
-              const SizedBox(height: 6),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(onPressed: _finish, child: Text(s('cancel'))),
-                  const SizedBox(width: 6),
-                  FilledButton(
-                    onPressed: draft.complete ? apply : null,
-                    child: Text(s('ok')),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
+        () => draft.complete || draft.isInfo
+            ? apply()
+            : draft.nameFocus.requestFocus(),
+        key: const ValueKey('xls.cells'),
+        size: size == null ? null : '${size.$1} × ${size.$2}',
       ),
-    );
+      if (book != null && size == null) ElementFields.note(s('xls.pick')),
+      if (isSet && size != null)
+        SetSize(
+          strings: s,
+          rows: size.$1,
+          columns: size.$2,
+          rank: _rankOf(draft),
+          onSingle: (v) => choose(() => draft.single = v),
+        ),
+      if (overSets && plan != null)
+        SetsField(
+          strings: s,
+          known: _known(draft, plan),
+          rows: size?.$1,
+          columns: size?.$2,
+          value: _setsOf(draft, plan),
+          onChanged: (v) => choose(() => draft.sets = v),
+        ),
+      if (!draft.input && !draft.raw) ...[
+        ElementFields.label(s('xls.what')),
+        if (draft.isInfo)
+          KeyField(
+            key: const ValueKey('xls.info'),
+            value: draft.info,
+            tooltip: s('xls.what'),
+            keys: {for (final k in xlsInfos) k: s('xls.info.$k')},
+            onChanged: (v) => choose(() => draft.info = v),
+          )
+        else
+          KeyField(
+            key: const ValueKey('xls.attribute'),
+            value: draft.attribute,
+            tooltip: s('xls.what'),
+            keys: {for (final k in xlsAttributes) k: s('xls.attr.$k')},
+            onChanged: (v) => choose(() => draft.attribute = v),
+          ),
+      ],
+      if (draft.complete)
+        ElementFields.line(
+          '${_head(draft, plan)} < ${draft.cells.text.trim()} >',
+        ),
+      if (draft.error != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(draft.error!, style: TextStyle(color: Ui.error)),
+        ),
+      ElementFields.buttons(
+        s,
+        cancel: _finish,
+        ok: draft.complete ? apply : null,
+        key: draft.buttons,
+      ),
+    ], cancel: _finish);
   }
 
   Widget _item(CellRange r, XlsDataPlan plan, WorkbookFile? book) {
@@ -735,7 +878,7 @@ class _XlsViewState extends State<XlsView> {
                               r.line,
                               _lines[r.line - 1],
                             )
-                            ..name.text = name
+                            ..read(name)
                             ..cells.text = cells,
                           plan,
                           book,

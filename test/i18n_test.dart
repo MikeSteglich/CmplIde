@@ -74,6 +74,53 @@ void main() {
       expect(find.text(s['tab.messages']!), findsWidgets);
       expect(find.text(s['solution.none']!), findsOneWidget);
 
+      // the fields for new elements
+      Future<void> show(String name, String text) async {
+        await t.runAsync(() async {
+          File('${dir.path}/$name').writeAsStringSync(text);
+          await state.refresh();
+          await state.open(name);
+        });
+        for (var i = 0; i < 8; i++) {
+          await t.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await t.pump();
+        }
+      }
+
+      Future<void> tap(Finder f) async {
+        await t.ensureVisible(f);
+        await t.pump();
+        await t.tap(f);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 400));
+      }
+
+      await show('d.cdat', 'S set < 1..3 >\nD set < 1..4 >\n');
+      await tap(find.byTooltip(s['data.new']!));
+      await t.enterText(find.byKey(const ValueKey('data.name')), 'c[S,D]');
+      await t.pump();
+      expect(find.text(s['data.sparse']!), findsOneWidget);
+      await tap(find.text(s['element.set']!).first);
+      expect(find.text(s['set.rank']!), findsOneWidget);
+      await tap(find.text(s['cancel']!));
+
+      await show('e.xdat', 'source\nfile < e.xlsx >\ninput\nS set < A1:A3 >\n');
+      await tap(find.byTooltip(s['xls.add']!).last);
+      await t.enterText(find.byKey(const ValueKey('xls.name')), 'x');
+      await t.enterText(find.byKey(const ValueKey('xls.cells')), 'B1:B3');
+      await t.pump();
+      expect(find.text('x[S].activity < B1:B3 >'), findsOneWidget);
+      await tap(find.byKey(const ValueKey('xls.attribute')));
+      expect(find.text(s['xls.attr.marginal']!), findsOneWidget);
+      await tap(find.text('marginal'));
+      await tap(find.text(s['xls.info']!));
+      await tap(find.byKey(const ValueKey('xls.info')));
+      expect(find.text(s['xls.info.nrOfCons']!), findsOneWidget);
+      await tap(find.text('solver'));
+      await tap(find.text(s['cancel']!));
+
       unawaited(showSettings(t.element(find.byType(MainScreen)), state));
       await t.pump();
       await t.pump(const Duration(milliseconds: 300));
