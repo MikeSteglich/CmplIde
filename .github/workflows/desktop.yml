@@ -36,11 +36,11 @@ jobs:
           if os.environ['BY_HAND'] != 'true':
               text = ' '.join(re.findall(r'\[build ([a-z -]+)\]', text))
           systems = {
-              'linux': {'name': 'Linux', 'os': 'ubuntu-22.04', 'args': ''},
-              'windows': {'name': 'Windows', 'os': 'windows-latest', 'args': ''},
-              'macos': {'name': 'macOS', 'os': 'macos-15', 'args': '--dmg'},
+              'linux': {'name': 'Linux', 'os': 'ubuntu-22.04'},
+              'windows': {'name': 'Windows', 'os': 'windows-latest'},
+              'macos': {'name': 'macOS', 'os': 'macos-15'},
               # built on an Intel runner - the app itself is universal, cmpl and cmplStarter are not
-              'macos-intel': {'name': 'macOS-Intel', 'os': 'macos-15-intel', 'args': '--dmg'},
+              'macos-intel': {'name': 'macOS-Intel', 'os': 'macos-15-intel'},
           }
           print('include=' + json.dumps([v for k, v in systems.items() if k in text.split()]))
           PY
@@ -144,21 +144,42 @@ jobs:
           fi
           args=(--wheel)
           if [ -n "${SIGN_IDENTITY:-}" ]; then args+=(--sign "$SIGN_IDENTITY" --notarize cmpl-notary); fi
-          python dist/buildDist.py "${args[@]}" ${{ matrix.args }} 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+          python dist/buildDist.py "${args[@]}" 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
 
       # one test file after the other: a test of cancelling looks at the running processes
       - name: Tests of the app with this CMPL
         working-directory: CmplIde
         run: |
           home=$(ls -d ../Cmpl2/dist/build/*/CmplStudio | head -1)
-          if [ "$RUNNER_OS" = macOS ]; then home="$home/Cmpl Studio.app/Contents/Resources/cmpl"; fi
+          case "$RUNNER_OS" in
+            macOS) home="$home/Cmpl Studio.app/Contents/Resources/cmpl" ;;
+            Windows) home="$home/app/cmpl" ;;
+            Linux) home="$home/cmpl" ;;
+          esac
           home=$(cd "$home" && (pwd -W 2>/dev/null || pwd))
           CMPLHOME="$home/" flutter test -j 1 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+
+      # as the user gets them: the apps are started from the unpacked packages
+      - name: Unpack the packages
+        run: |
+          mkdir package
+          if [ "$RUNNER_OS" = macOS ]; then
+            hdiutil attach -readonly -mountpoint "$PWD/image" Cmpl2/dist/out/CmplStudio-*.dmg
+            ls -l image
+            ditto "image/Cmpl Studio.app" "package/Cmpl Studio.app"
+            hdiutil detach image
+          elif [ "$RUNNER_OS" = Windows ]; then
+            powershell -Command "Expand-Archive (Resolve-Path Cmpl2/dist/out/CmplStudio-*.zip) package"
+          else
+            unzip -q Cmpl2/dist/out/CmplStudio-*.zip -d package
+          fi
+          ls -l package package/CmplStudio 2>/dev/null | tee contents.txt || true
+          echo "::notice title=Contents of the package::$(awk '{printf "%s%%0A", $0}' contents.txt)"
 
       - name: macOS - start the app
         if: runner.os == 'macOS'
         run: |
-          open -n Cmpl2/dist/build/*/CmplStudio/"Cmpl Studio.app"
+          open -n "package/Cmpl Studio.app"
           sleep 15
           pgrep -fl "Cmpl Studio.app/Contents/MacOS"
           screencapture -x start-macos.png || true
@@ -166,7 +187,7 @@ jobs:
       - name: Linux - start the app
         if: runner.os == 'Linux'
         run: |
-          cd Cmpl2/dist/build/*/CmplStudio/"Cmpl Studio"
+          cd package/CmplStudio
           xvfb-run -s "-screen 0 1400x900x24" bash -c '
             "./Cmpl Studio" & pid=$!; sleep 15
             import -window root "$GITHUB_WORKSPACE/start-linux.png"
@@ -196,16 +217,28 @@ jobs:
         if: ${{ !cancelled() && runner.os == 'Windows' }}
         shell: pwsh
         run: |
-          $app = Get-ChildItem Cmpl2/dist/build/*/CmplStudio/'Cmpl Studio'/'Cmpl Studio.exe'
-          $p = Start-Process $app.FullName -PassThru
+          # the program at the top starts the one in the folder app and ends
+          $start = Start-Process (Resolve-Path 'package/CmplStudio/Cmpl Studio.exe').Path -PassThru
           Start-Sleep 15
-          if ($p.HasExited) { throw "The app ended with code $($p.ExitCode)" }
+          if (-not $start.HasExited) { throw 'The program at the top is still running' }
+          $p = Get-Process 'Cmpl Studio' -ErrorAction SilentlyContinue
+          if (-not $p) { throw 'The app is not running' }
+          $p.Path
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $b = New-Object System.Drawing.Bitmap $s.Width, $s.Height
           [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size)
           $b.Save("$env:GITHUB_WORKSPACE/start-windows.png")
           Stop-Process $p
+          # the program at the top hands over a file, too
+          Copy-Item CmplIde/assets/example/transport.cmpl 'package/my model.cmpl'
+          $model = (Resolve-Path 'package/my model.cmpl').Path
+          Start-Process (Resolve-Path 'package/CmplStudio/Cmpl Studio.exe').Path "`"$model`""
+          Start-Sleep 10
+          $p = Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'Cmpl Studio.exe' }
+          $p.CommandLine
+          if (-not ($p.CommandLine -match 'my model.cmpl')) { throw 'The file was not handed over' }
+          Stop-Process -Id $p.ProcessId
 
       # the app has registered itself for bundles at the start before
       - name: Windows - double click on a bundle
@@ -243,15 +276,28 @@ jobs:
         if: always() && runner.os == 'macOS' && env.HAS_SIGNING == 'true'
         run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
 
-      - uses: actions/upload-artifact@v4
+      # each package is a file of its own to download, not packed again; only if the build and all tests were successful
+      - name: Attach Cmpl Studio
+        uses: actions/upload-artifact@v7
+        with:
+          path: Cmpl2/dist/out/CmplStudio-*
+          archive: false
+          retention-days: 14
+      - name: Attach CMPL
+        uses: actions/upload-artifact@v7
+        with:
+          path: Cmpl2/dist/out/Cmpl-*.zip
+          archive: false
+          retention-days: 14
+      - name: Attach pyCMPL
+        uses: actions/upload-artifact@v7
+        with:
+          path: Cmpl2/dist/out/*.whl
+          archive: false
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: ${{ matrix.name }}
-          path: |
-            Cmpl2/dist/out/*.tar.gz
-            Cmpl2/dist/out/*.dmg
-            Cmpl2/dist/out/Cmpl-*.zip
-            Cmpl2/dist/out/CmplStudio-windows-*.zip
-            Cmpl2/dist/out/*.whl
-            start-*.png
+          name: Pictures-${{ matrix.name }}
+          path: start-*.png
           retention-days: 14

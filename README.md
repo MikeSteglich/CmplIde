@@ -81,8 +81,9 @@ python3 dist/buildDist.py --ide-bundle "../CmplIde/build/macos/Build/Products/Re
 ```
 
 `buildDist.py` runs `flutter build <os> --release` in `../CmplIde` (`--ide-src`). Then it puts the IDE together with the runtime:
-- **Windows, Linux:** the IDE goes to `CmplStudio/Cmpl Studio/`, and its program `cmpl_ide[.exe]` is renamed to `Cmpl Studio[.exe]`. On Windows the VC++ runtime DLLs are added.
-- **macOS:** the runtime is embedded into the app and the app is signed again. With `--sign` / `--notarize` this uses a Developer ID and notarizes, see `Cmpl2/dist/README.md`.
+- **Linux** (`.zip`): the program is `CmplStudio/Cmpl Studio`, CMPL is in the folder `cmpl` beside it.
+- **Windows** (`.zip`): Flutter needs its DLLs beside the program, so the IDE, the VC++ runtime DLLs and CMPL go to `CmplStudio/app/`. `CmplStudio/Cmpl Studio.exe` is a small program that starts it (`windows/starter`).
+- **macOS** (`.dmg`): the runtime is embedded into the app and the app is signed again. With `--sign` / `--notarize` this uses a Developer ID and notarizes, see `Cmpl2/dist/README.md`.
 
 The Xcode build phase **Bundle CMPL Runtime** (Release only) calls the bundler `$CMPL_BUNDLER` (default `../../pyCmplBin/bundleCmplIntoApp.sh`). If it does not exist, the phase only prints a warning. `buildDist.py` sets `CMPL_BUNDLER` to a path that does not exist and embeds the runtime itself.
 
@@ -96,7 +97,7 @@ tool/buildWeb.sh
 
 `web/xlsdata.js` and `web/xlsdata.wasm` are the library for Excel data as WebAssembly. `.github/workflows/web.yml` builds and commits them for a push with `[build wasm]` in the commit message, and builds the web version with `[build web]`.
 
-`.github/workflows/desktop.yml` builds and tests Cmpl Studio, CMPL for the command line and the wheel of pyCMPL for Windows, Linux and macOS (Apple silicon and Intel) with the branch DevCmpl3 of Cmpl2 and devCmpl3 of pyCmpl. A push builds only the systems named in the commit message, e.g. `[build linux]` or `[build macos macos-intel]`; by hand it is started under Actions. The results are attached to the run, one artifact for each system.
+`.github/workflows/desktop.yml` builds and tests Cmpl Studio, CMPL for the command line and the wheel of pyCMPL for Windows, Linux and macOS (Apple silicon and Intel) with the branch DevCmpl3 of Cmpl2 and devCmpl3 of pyCmpl. A push builds only the systems named in the commit message, e.g. `[build linux]` or `[build macos macos-intel]`; by hand it is started under Actions. Each package is attached to the run as a file of its own, the pictures of the tests as `Pictures-<system>`.
 
 The macOS app comes as a `.dmg` to drag it to Applications, CMPL as a `.zip`. With these secrets of the repository (the same as in LogisticsLabApp) both are signed with a Developer ID and notarized by Apple, without them the app is signed ad hoc and macOS blocks it after a download:
 
