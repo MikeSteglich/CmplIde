@@ -681,7 +681,7 @@ class Choice<T> extends StatelessWidget {
       for (final e in items.entries)
         PopupMenuItem(
           value: (e.key,),
-          height: 34,
+          height: Ui.menuItem,
           child: Text(
             e.value,
             style: TextStyle(

@@ -533,7 +533,7 @@ class _ContextMenu implements SelectionToolbarController {
           ('edit.paste', controller.paste),
           ('edit.selectAll', controller.selectAll),
         ])
-          PopupMenuItem(value: f, height: 34, child: Text(s(key))),
+          PopupMenuItem(value: f, height: Ui.menuItem, child: Text(s(key))),
       ],
     ).then((f) => f?.call());
   }

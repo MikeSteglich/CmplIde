@@ -85,8 +85,14 @@ class MainScreenState extends State<MainScreen> {
 
   AppState get state => widget.state;
   Strings get s => state.strings;
-  bool get _mac => defaultTargetPlatform == TargetPlatform.macOS;
-  bool get _systemMenu => _mac && !kIsWeb;
+
+  /// keys with Cmd, also on the keyboard of an iPad
+  bool get _mac => switch (defaultTargetPlatform) {
+    TargetPlatform.macOS || TargetPlatform.iOS => true,
+    _ => false,
+  };
+  bool get _systemMenu =>
+      defaultTargetPlatform == TargetPlatform.macOS && !kIsWeb;
 
   @override
   void initState() {
@@ -1786,7 +1792,10 @@ class MainScreenState extends State<MainScreen> {
                 if (k.alt) 'Option',
                 k.trigger.keyLabel,
               ].join('+'),
-              style: TextStyle(fontSize: 12, color: Ui.textSecondary),
+              style: TextStyle(
+                fontSize: 12,
+                color: c.action == null ? Ui.faint : Ui.textSecondary,
+              ),
             ),
             _ => null,
           },
@@ -1826,6 +1835,7 @@ class MainScreenState extends State<MainScreen> {
       child: TextButton.icon(
         style: TextButton.styleFrom(
           foregroundColor: Ui.text,
+          textStyle: Ui.menuText,
           padding: const EdgeInsets.symmetric(horizontal: 8),
         ),
         icon: const Icon(Icons.language, size: 18),
@@ -1904,7 +1914,7 @@ class MainScreenState extends State<MainScreen> {
           DecoratedBox(
             position: DecorationPosition.foreground,
             decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: Ui.inputBorder)),
+              border: Border(bottom: BorderSide(color: Ui.border)),
             ),
             child: Row(
               children: [
@@ -1914,6 +1924,10 @@ class MainScreenState extends State<MainScreen> {
                       elevation: WidgetStatePropertyAll(0),
                       backgroundColor: WidgetStatePropertyAll(Ui.menuBar),
                       shape: WidgetStatePropertyAll(RoundedRectangleBorder()),
+                      minimumSize: WidgetStatePropertyAll(Size.zero),
+                      padding: WidgetStatePropertyAll(
+                        EdgeInsets.symmetric(horizontal: 4),
+                      ),
                     ),
                     children: [
                       for (final (label, groups) in menus)
@@ -2047,6 +2061,7 @@ class MainScreenState extends State<MainScreen> {
           : TextButton.icon(
               style: TextButton.styleFrom(
                 foregroundColor: Ui.text,
+                textStyle: Ui.menuText,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
               ),
               icon: Icon(icon, size: 18),
@@ -2100,12 +2115,12 @@ class MainScreenState extends State<MainScreen> {
                 itemBuilder: (_) => [
                   PopupMenuItem(
                     value: _openFolder,
-                    height: 36,
+                    height: Ui.menuItem,
                     child: Text(s('file.openFolder')),
                   ),
                   PopupMenuItem(
                     value: _openModel,
-                    height: 36,
+                    height: Ui.menuItem,
                     child: Text(s('file.open')),
                   ),
                   if (state.recent.any((r) => r != state.directory)) ...[
@@ -2128,7 +2143,7 @@ class MainScreenState extends State<MainScreen> {
                   ))
                     PopupMenuItem(
                       value: () => _openRecent(r),
-                      height: 36,
+                      height: Ui.menuItem,
                       child: Tooltip(message: r, child: Text(p.basename(r))),
                     ),
                 ],
@@ -2148,7 +2163,7 @@ class MainScreenState extends State<MainScreen> {
                         state.projectName,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 14,
+                          fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
