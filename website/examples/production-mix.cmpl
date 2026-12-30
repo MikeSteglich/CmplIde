@@ -1,26 +1,28 @@
 par:
-    # prices and costs per unit of the three products
-    price := (500, 600, 450);
-    costs := (425, 520, 400);
+    products := set("P1", "P2", "P3");
+    machines := set("M1", "M2");
+
+    # prices and costs per unit
+    price[products] := (500, 600, 450);
+    costs[products] := (425, 520, 400);
 
     # upper bounds of the products
-    xMax := (250, 240, 250);
-
-    # profit contribution per unit
-    c := price - costs;
+    xMax[products] := (250, 240, 250);
 
     # machine hours required per unit
-    a := ((8, 15, 12), (15, 10, 8));
+    a[machines, products] := ((8, 15, 12), (15, 10, 8));
 
     # available machine hours
-    b := (1000, 1000);
+    b[machines] := (1000, 1000);
 
 var:
-    x[defset(price)]: integer;
+    x[products]: integer[0..];
 
 obj:
-    profit: c^T * x -> max;
+    profit: sum{j in products: (price[j] - costs[j]) * x[j]} -> max;
 
 con:
-    res: a * x <= b;
-    x <= xMax;
+    capacity {i in machines:
+        sum{j in products: a[i,j] * x[j]} <= b[i];
+    }
+    limit {j in products: x[j] <= xMax[j];}

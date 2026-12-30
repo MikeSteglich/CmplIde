@@ -6,4 +6,6 @@ The server adds these files beside the pages: `cmpl-manual.html`, and `impressum
 
 The links to the packages have to stay in the HTML of `download.html`: pip reads them there (`--find-links`). The files in `examples` are shown in `examples.html` too, change both.
 
+The look follows logisticslab.org: colours of Cmpl Studio, fonts of the system. The first model on `index.html` is `examples/first.cmpl`.
+
 The pictures of Cmpl Studio (`img/studio-de.png`, `img/studio-en.png`) show the transport example of `assets/example` after solving.

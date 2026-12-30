@@ -9,10 +9,9 @@
   <link rel="stylesheet" href="site.css">
 </head>
 <body>
-<div class="top">
-  <img class="bird" src="img/bird.svg" alt="">
-  <header class="bar in">
-    <a class="brand" href="index.html" data-page="index.html"><img src="img/bird.svg" alt="">CMPL</a>
+<header class="site">
+  <div class="bar in">
+    <a class="brand" href="index.html" data-page="index.html"><img src="img/favicon.png" alt="">CMPL</a>
     <nav>
       <a href="index.html#programs" data-page="index.html#programs" data-t="navPrograms">Programs</a>
       <a href="examples.html" data-page="examples.html" data-t="navExamples">Examples</a>
@@ -20,75 +19,84 @@
       <a href="download.html" data-page="download.html" data-t="navDownloads">Downloads</a>
     </nav>
     <div class="langs" id="langs"></div>
-  </header>
-  <div class="hero">
-    <div class="in">
-      <div>
-        <h1 data-t="h1">From the mathematical model straight to the solution</h1>
-        <p data-t="lead">CMPL is a free modelling language for linear, quadratic and nonlinear problems. It solves them with HiGHS and SCIP, which are included.</p>
-        <div class="buttons">
-          <a class="button main" href="download.html" data-page="download.html" data-t="download">Download</a>
-          <a class="button" href="@APP_URL@" data-t="browser">Open Cmpl Studio in the browser</a>
-        </div>
-      </div>
-    </div>
   </div>
-</div>
+</header>
 <main>
-<div class="in sheet">
-  <div class="lines">
-    <div data-t="paper">Mathematical model</div><div data-t="incmpl">In CMPL</div>
-    <div class="m"><i>x</i><sub>1</sub>, <i>x</i><sub>2</sub> ≥ 0</div><pre class="cmpl">var:
-    x[1..2]: real[0..];</pre>
-    <div class="m">30 · <i>x</i><sub>1</sub> + 20 · <i>x</i><sub>2</sub> → max!</div><pre class="cmpl">obj:
-    profit: 30*x[1] + 20*x[2] -> max;</pre>
-    <div class="m">s.t.</div><pre class="cmpl">con:</pre>
-    <div class="m">2 · <i>x</i><sub>1</sub> + <i>x</i><sub>2</sub> ≤ 100</div><pre class="cmpl">    machine: 2*x[1] + x[2] &lt;= 100;</pre>
-    <div class="m last"><i>x</i><sub>1</sub> + <i>x</i><sub>2</sub> ≤ 80</div><pre class="cmpl last">    staff: x[1] + x[2] &lt;= 80;</pre>
-  </div>
-  <div class="answer">
-    <span data-t="solved">Solution</span>
-    <strong>x[1] = 20</strong> <strong>x[2] = 60</strong> <strong>profit = 1800</strong>
-    <span data-t="solvedText">20 units of the first and 60 units of the second product use both capacities completely.</span>
-  </div>
-</div>
-
-<section id="programs">
-  <div class="in two">
-    <div>
-      <h2>Cmpl Studio</h2>
-      <p data-t="studio1">The app for writing, solving and evaluating models, for macOS, Windows and Linux. It shows sets and parameters as tables and reads and writes Excel files, even without Excel.</p>
-      <p data-t="studio2">The same app runs in the browser. There, a server receives the model and its data and solves it. You need an API key from its operator. The files themselves are saved on your computer.</p>
-      <p><a href="download.html#studio" data-page="download.html#studio" data-t="getStudio">Download Cmpl Studio</a> · <a href="@APP_URL@" data-t="openApp">Open in the browser</a></p>
+<div class="hero in">
+  <div>
+    <h1 data-t="h1">From the mathematical model straight to the solution</h1>
+    <p data-t="lead">CMPL is a free modelling language for linear, quadratic and nonlinear problems. It solves them with HiGHS and SCIP, which are included.</p>
+    <div class="buttons">
+      <a class="button main" href="download.html" data-page="download.html" data-t="download">Download</a>
+      <a class="button" href="@APP_URL@" data-t="browser">Open Cmpl Studio in the browser</a>
     </div>
-    <img class="shot" src="img/studio-en.png" data-de="img/studio-de.png" width="1600" height="1040" alt="Cmpl Studio: cells of an Excel file as input and output of a transport model, and the solution as a table">
+  </div>
+  <img class="shot" src="img/studio-en.png" data-de="img/studio-de.png" width="1600" height="1040" alt="Cmpl Studio: cells of an Excel file as input and output of a transport model, and the solution as a table">
+</div>
+<section class="alt">
+  <div class="in">
+    <h2 data-t="exampleH">A first example</h2>
+    <p data-t="example">Two products are made on two machines. Which quantities bring the highest profit? Sets and parameters hold the data, the model itself stays the same when the data change.</p>
+    <div class="sheet">
+    <div class="lines">
+      <div data-t="paper">Mathematical model</div><div data-t="incmpl">In CMPL</div>
+      <div class="m"><math><mi>P</mi><mo>=</mo><mo stretchy="false">{</mo><mtext>P1</mtext><mo separator="true">,</mo><mtext>P2</mtext><mo stretchy="false">}</mo></math><math><mi>M</mi><mo>=</mo><mo stretchy="false">{</mo><mtext>M1</mtext><mo separator="true">,</mo><mtext>M2</mtext><mo stretchy="false">}</mo></math></div><pre class="cmpl">par:
+    products := set("P1", "P2");
+    machines := set("M1", "M2");</pre>
+      <div class="m"><math><mi>c</mi><mo>=</mo><mrow><mo>(</mo><mtable><mtr><mtd><mn>30</mn></mtd><mtd><mn>20</mn></mtd></mtr></mtable><mo>)</mo></mrow></math><div class="pair"><math><mi>A</mi><mo>=</mo><mrow><mo>(</mo><mtable><mtr><mtd><mn>2</mn></mtd><mtd><mn>1</mn></mtd></mtr><mtr><mtd><mn>1</mn></mtd><mtd><mn>1</mn></mtd></mtr></mtable><mo>)</mo></mrow></math><math><mi>b</mi><mo>=</mo><mrow><mo>(</mo><mtable><mtr><mtd><mn>100</mn></mtd></mtr><mtr><mtd><mn>80</mn></mtd></mtr></mtable><mo>)</mo></mrow></math></div></div><pre class="cmpl">    c[products] := (30, 20);
+    a[machines, products] := ((2, 1), (1, 1));
+    b[machines] := (100, 80);</pre>
+      <div class="m"><math><msub><mi>x</mi><mi>j</mi></msub><mo>≥</mo><mn>0</mn><mspace width="1.2em"></mspace><mi>j</mi><mo>∈</mo><mi>P</mi></math></div><pre class="cmpl">var:
+    x[products]: real[0..];</pre>
+      <div class="m"><math displaystyle="true"><munder><mo>∑</mo><mrow><mi>j</mi><mo>∈</mo><mi>P</mi></mrow></munder><msub><mi>c</mi><mi>j</mi></msub><mo>·</mo><msub><mi>x</mi><mi>j</mi></msub><mo>→</mo><mtext>max!</mtext></math></div><pre class="cmpl">obj:
+    profit: sum{j in products: c[j] * x[j]} -> max;</pre>
+      <div class="m"><math><mtext>s.t.</mtext></math><math displaystyle="true"><munder><mo>∑</mo><mrow><mi>j</mi><mo>∈</mo><mi>P</mi></mrow></munder><msub><mi>a</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>·</mo><msub><mi>x</mi><mi>j</mi></msub><mo>≤</mo><msub><mi>b</mi><mi>i</mi></msub><mspace width="1.2em"></mspace><mi>i</mi><mo>∈</mo><mi>M</mi></math></div><pre class="cmpl">con:
+    capacity {i in machines:
+        sum{j in products: a[i,j] * x[j]} &lt;= b[i];
+    }</pre>
+    </div>
+    <div class="answer">
+      <span data-t="solved">Solution</span>
+      <strong>x[P1] = 20</strong> <strong>x[P2] = 60</strong> <strong>profit = 1800</strong>
+      <span data-t="solvedText">Both machines are used completely.</span>
+    </div>
+    </div>
   </div>
 </section>
-<section class="tint">
-  <div class="in two">
-    <div>
-      <h2 data-t="cmplH">CMPL for the command line</h2>
-      <p data-t="cmpl1">The program behind Cmpl Studio, for the terminal and for scripts. Results can also be saved as JSON, CSV or in an Excel file.</p>
-      <p><a href="download.html#cmpl" data-page="download.html#cmpl" data-t="getCmpl">Download CMPL</a></p>
-    </div>
-    <pre>cmpl first.cmpl
+<section id="programs">
+  <div class="in">
+    <h2 data-t="programsH">Three programs</h2>
+    <div class="cards">
+      <div class="card">
+        <h3>Cmpl Studio</h3>
+        <p data-t="studio1">The app for writing, solving and evaluating models, for macOS, Windows and Linux. It shows sets and parameters as tables and reads and writes Excel files, even without Excel.</p>
+        <p data-t="studio2">The same app runs in the browser. There, a server receives the model and its data and solves it. You need an API key from its operator. The files themselves are saved on your computer.</p>
+        <p class="go"><a href="download.html#studio" data-page="download.html#studio" data-t="getStudio">Download Cmpl Studio</a></p>
+      </div>
+      <div class="card">
+        <h3 data-t="cmplH">CMPL for the command line</h3>
+        <p data-t="cmpl1">The program behind Cmpl Studio, for the terminal and for scripts. Results can also be saved as JSON, CSV or in an Excel file.</p>
+        <pre>cmpl first.cmpl
 
 Objective status     OPTIMAL
 Objective value      1800 (max!)</pre>
-    <div>
-      <h2 data-t="pyH">pyCMPL for Python</h2>
-      <p data-t="py1">Pass data from Python to a CMPL model, solve it and go on working with the solution. The model stays a separate file that you can also open in Cmpl Studio.</p>
-      <p><a href="download.html#pycmpl" data-page="download.html#pycmpl" data-t="getPy">Install pyCMPL</a></p>
-    </div>
-    <pre>from pyCmpl import *
+        <p class="go"><a href="download.html#cmpl" data-page="download.html#cmpl" data-t="getCmpl">Download CMPL</a></p>
+      </div>
+      <div class="card">
+        <h3 data-t="pyH">pyCMPL for Python</h3>
+        <p data-t="py1">Pass data from Python to a CMPL model, solve it and go on working with the solution. The model stays a separate file that you can also open in Cmpl Studio.</p>
+        <pre>from pyCmpl import *
 
 m = Cmpl("first.cmpl")
 m.solve()
 print(m.solution.value)
-print(m.x[1].activity)</pre>
+print(m.x["P1"].activity)</pre>
+        <p class="go"><a href="download.html#pycmpl" data-page="download.html#pycmpl" data-t="getPy">Install pyCMPL</a></p>
+      </div>
+    </div>
   </div>
 </section>
-<section>
+<section class="alt">
   <div class="in">
     <h2 data-t="solversH">Solvers</h2>
     <p data-t="solvers1">CMPL picks the solver itself: HiGHS for linear models, SCIP as soon as a model is quadratic or nonlinear. You can choose another one at any time.</p>
@@ -101,7 +109,7 @@ print(m.x[1].activity)</pre>
     </table>
   </div>
 </section>
-<section class="tint" id="manuals">
+<section id="manuals">
   <div class="in two" style="align-items:start">
     <div>
       <h2 data-t="manualsH">Manuals and examples</h2>
@@ -135,10 +143,12 @@ const texts = { en: {}, de: {
   lead: 'CMPL ist eine freie Modellierungssprache für lineare, quadratische und nichtlineare Probleme. Gelöst werden sie mit HiGHS und SCIP, beide sind enthalten.',
   download: 'Herunterladen', browser: 'Cmpl Studio im Browser öffnen',
   paper: 'Mathematisches Modell', incmpl: 'In CMPL', solved: 'Lösung',
-  solvedText: '20 Einheiten des ersten und 60 des zweiten Produkts nutzen beide Kapazitäten vollständig aus.',
+  solvedText: 'Beide Maschinen sind voll ausgelastet.',
+  exampleH: 'Ein erstes Beispiel', programsH: 'Drei Programme',
+  example: 'Zwei Produkte werden auf zwei Maschinen gefertigt. Welche Mengen bringen den höchsten Gewinn? Mengen und Parameter enthalten die Daten, das Modell selbst bleibt gleich, wenn sich die Daten ändern.',
   studio1: 'Die App zum Schreiben, Lösen und Auswerten von Modellen, für macOS, Windows und Linux. Sie zeigt Mengen und Parameter als Tabellen und liest und schreibt Excel-Dateien, auch ohne Excel.',
   studio2: 'Dieselbe App läuft im Browser. Dort erhält ein Server Modell und Daten und rechnet. Sie brauchen dafür einen API-Key vom Betreiber. Gespeichert werden Ihre Dateien auf Ihrem Computer.',
-  getStudio: 'Cmpl Studio herunterladen', openApp: 'Im Browser öffnen',
+  getStudio: 'Cmpl Studio herunterladen',
   cmplH: 'CMPL für die Kommandozeile',
   cmpl1: 'Das Programm hinter Cmpl Studio, für das Terminal und für Skripte. Ergebnisse lassen sich auch als JSON, CSV oder in einer Excel-Datei speichern.',
   getCmpl: 'CMPL herunterladen',

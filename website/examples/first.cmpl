@@ -1,9 +1,18 @@
+par:
+    products := set("P1", "P2");
+    machines := set("M1", "M2");
+
+    c[products] := (30, 20);
+    a[machines, products] := ((2, 1), (1, 1));
+    b[machines] := (100, 80);
+
 var:
-    x[1..2]: real[0..];
+    x[products]: real[0..];
 
 obj:
-    profit: 30*x[1] + 20*x[2] -> max;
+    profit: sum{j in products: c[j] * x[j]} -> max;
 
 con:
-    machine: 2*x[1] + x[2] <= 100;
-    staff:     x[1] + x[2] <= 80;
+    capacity {i in machines:
+        sum{j in products: a[i,j] * x[j]} <= b[i];
+    }

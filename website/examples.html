@@ -9,9 +9,9 @@
   <link rel="stylesheet" href="site.css">
 </head>
 <body>
-<div class="top">
-  <header class="bar in">
-    <a class="brand" href="index.html" data-page="index.html"><img src="img/bird.svg" alt="">CMPL</a>
+<header class="site">
+  <div class="bar in">
+    <a class="brand" href="index.html" data-page="index.html"><img src="img/favicon.png" alt="">CMPL</a>
     <nav>
       <a href="index.html#programs" data-page="index.html#programs" data-t="navPrograms">Programs</a>
       <a href="examples.html" data-page="examples.html" data-t="navExamples" aria-current="page">Examples</a>
@@ -19,47 +19,49 @@
       <a href="download.html" data-page="download.html" data-t="navDownloads">Downloads</a>
     </nav>
     <div class="langs" id="langs"></div>
-  </header>
-  <div class="in title">
-    <h1 data-t="title">Examples</h1>
-    <p data-t="intro">Four complete models with their solutions. Save the files in one folder and open the model in Cmpl Studio or solve it with cmpl.</p>
   </div>
+</header>
+<div class="in title">
+  <h1 data-t="title">Examples</h1>
+  <p data-t="intro">Four complete models with their solutions. Save the files in one folder and open the model in Cmpl Studio or solve it with cmpl.</p>
 </div>
 <main class="in">
 <article class="example">
   <div>
     <h2 data-t="mixH">Production mix</h2>
-    <p data-t="mix">Three products are made on two machines. Which integer quantities bring the highest profit contribution? The data are in the model itself, as vectors and a matrix.</p>
-    <p class="result" data-t="mixR">Optimal: 33 units of product 1 and 49 of product 2, profit contribution €6,395</p>
+    <p data-t="mix">Three products are made on two machines. Which integer quantities bring the highest profit contribution? Sets and parameters with the data are in the model itself.</p>
+    <p class="result" data-t="mixR">Optimal: 33 units of P1 and 49 of P2, profit contribution €6,395</p>
     <p class="small"><a href="examples/production-mix.cmpl" download>production-mix.cmpl</a></p>
   </div>
   <div>
     <pre class="cmpl">par:
-    # prices and costs per unit of the three products
-    price := (500, 600, 450);
-    costs := (425, 520, 400);
+    products := set("P1", "P2", "P3");
+    machines := set("M1", "M2");
+
+    # prices and costs per unit
+    price[products] := (500, 600, 450);
+    costs[products] := (425, 520, 400);
 
     # upper bounds of the products
-    xMax := (250, 240, 250);
-
-    # profit contribution per unit
-    c := price - costs;
+    xMax[products] := (250, 240, 250);
 
     # machine hours required per unit
-    a := ((8, 15, 12), (15, 10, 8));
+    a[machines, products] := ((8, 15, 12), (15, 10, 8));
 
     # available machine hours
-    b := (1000, 1000);
+    b[machines] := (1000, 1000);
 
 var:
-    x[defset(price)]: integer;
+    x[products]: integer[0..];
 
 obj:
-    profit: c^T * x -&gt; max;
+    profit: sum{j in products: (price[j] - costs[j]) * x[j]} -&gt; max;
 
 con:
-    res: a * x &lt;= b;
-    x &lt;= xMax;</pre>
+    capacity {i in machines:
+        sum{j in products: a[i,j] * x[j]} &lt;= b[i];
+    }
+    limit {j in products: x[j] &lt;= xMax[j];}</pre>
   </div>
 </article>
 <article class="example">
@@ -169,8 +171,8 @@ con:
 const texts = { en: {}, de: {
   pageTitle: 'Beispiele – CMPL', title: 'Beispiele',
   intro: 'Vier vollständige Modelle mit ihren Lösungen. Speichern Sie die Dateien in einem Ordner und öffnen Sie das Modell in Cmpl Studio, oder lösen Sie es mit cmpl.',
-  mixH: 'Produktionsprogramm', mix: 'Drei Produkte werden auf zwei Maschinen gefertigt. Welche ganzzahligen Mengen bringen den höchsten Deckungsbeitrag? Die Daten stehen im Modell selbst, als Vektoren und Matrix.',
-  mixR: 'Optimal: 33 Stück von Produkt 1 und 49 von Produkt 2, Deckungsbeitrag 6.395 €',
+  mixH: 'Produktionsprogramm', mix: 'Drei Produkte werden auf zwei Maschinen gefertigt. Welche ganzzahligen Mengen bringen den höchsten Deckungsbeitrag? Mengen und Parameter mit den Daten stehen im Modell selbst.',
+  mixR: 'Optimal: 33 Stück von P1 und 49 von P2, Deckungsbeitrag 6.395 €',
   transH: 'Transportproblem', trans: 'Drei Werke beliefern vier Lager zu möglichst geringen Kosten. Modell und Daten stehen in getrennten Dateien, dasselbe Modell passt also für beliebig viele Werke und Lager.',
   transR: 'Geringste Kosten: 39.500',
   knapH: 'Rucksackproblem', knap: 'Welche Kisten kommen in den Rucksack, wenn er höchstens 60 Pfund trägt? Binäre Variablen entscheiden über jede Kiste.',
