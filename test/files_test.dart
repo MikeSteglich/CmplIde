@@ -622,8 +622,33 @@ void main() {
     }
     panels.save = p.join(other.path, 'plan.cmpl');
     await saveAs(t, 'CMPL-Modell');
-    expect(names(other), ['Unbenannt.xlsx', 'plan.cmpl', 'plan.xdat']);
+    expect(names(other), ['plan.cmpl', 'plan.xdat', 'plan.xlsx']);
+    expect(read(other, 'plan.xdat'), contains('file < plan.xlsx >'));
+    expect(state.bookOf['plan.xdat'], 'plan.xlsx');
     expect(read(other, 'plan.cmpl'), startsWith('%xlsdata plan.xdat\n'));
+    expect(state.missing, isEmpty);
+    await t.pump(const Duration(seconds: 5));
+  }, variant: windows);
+
+  testWidgets('a new model with an Excel file as a bundle', (t) async {
+    await start(t);
+    await menu(t, 'Neues Modell');
+    state.current!.editor.text = '%xlsdata Unbenannt.xdat\n$model';
+    await settle(t);
+    state.toggleExpanded('Unbenannt.cmpl');
+    await t.pump();
+    for (final name in ['Unbenannt.xdat', 'Unbenannt.xlsx']) {
+      await t.tap(find.text(name).first);
+      await settle(t);
+      await t.tap(find.text('Neu erzeugen'));
+      await settle(t);
+    }
+    panels.save = p.join(other.path, 'plan.cmplz');
+    await saveAs(t, 'CMPL-Mappe');
+    final now = inBundle(other, 'plan.cmplz');
+    expect(now.keys, {'plan.cmpl', 'plan.xdat', 'plan.xlsx'});
+    expect(now['plan.cmpl'], startsWith('%xlsdata plan.xdat\n'));
+    expect(now['plan.xdat'], contains('file < plan.xlsx >'));
     expect(state.missing, isEmpty);
     await t.pump(const Duration(seconds: 5));
   }, variant: windows);

@@ -936,8 +936,9 @@ class MainScreenState extends State<MainScreen> {
       final as = '${p.basenameWithoutExtension(name)}.cmpl';
       final all = await state.companions(model, as);
       contents = {
-        as: await state.modelBeside(model, all),
-        for (final f in all) f.to: await state.contentOf(f.name),
+        as: await state.contentBeside(model, model, all),
+        for (final f in all)
+          f.to: await state.contentBeside(f.name, model, all),
       };
     } else {
       contents = await state.contents(model);
@@ -1129,9 +1130,10 @@ class MainScreenState extends State<MainScreen> {
       if (!with_) copied = [];
     }
     final contents = {
-      for (final f in copied) f.to: await state.contentOf(f.name),
+      for (final f in copied)
+        f.to: await state.contentBeside(f.name, model, copied),
     };
-    final text = await state.modelBeside(model, copied);
+    final text = await state.contentBeside(model, model, copied);
     if (to.dir case final dir?) {
       final old = [
         for (final e in contents.entries)
