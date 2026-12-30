@@ -13,12 +13,13 @@ const supported = true;
 Backend createLocalBackend() => LocalBackend(findCmplHome());
 
 /// Folder of the CMPL runtime (with bin/cmpl): environment variable CMPL_STUDIO_HOME for the development, inside the
-/// app on macOS (Contents/Resources/cmpl), else beside the app as in the CMPL distribution.
+/// app on macOS (Contents/Resources/cmpl), in the folder cmpl beside the program on Windows and Linux.
 String? findCmplHome() {
   final app = p.dirname(Platform.resolvedExecutable);
   for (final dir in [
     ?Platform.environment['CMPL_STUDIO_HOME'],
     p.join(app, '..', 'Resources', 'cmpl'),
+    p.join(app, 'cmpl'),
     p.join(app, '..', '..', '..', '..'),
     p.join(app, '..'),
     app,
