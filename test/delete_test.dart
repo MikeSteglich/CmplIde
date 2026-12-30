@@ -18,6 +18,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// the system lists a folder in any order
+class _Unsorted extends LocalFiles {
+  _Unsorted({required super.trash});
+  @override
+  Future<List<String>> list(String dir) async =>
+      (await super.list(dir))..sort((a, b) => b.compareTo(a));
+}
+
 void main() {
   late Directory dir, trash;
   late AppState state;
@@ -51,7 +59,7 @@ void main() {
     }
   });
 
-  LocalFiles files() => LocalFiles(
+  LocalFiles files() => _Unsorted(
     trash: (path) async {
       if (!hasTrash) return false;
       await File(path).rename(p.join(trash.path, p.basename(path)));

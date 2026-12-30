@@ -1353,6 +1353,7 @@ class AppState extends ChangeNotifier {
   /// the folder uses, but no included models: they may be used alone.
   Future<List<DeleteItem>> deletable(String name) async {
     final dir = directory!, names = await files.list(dir);
+    names.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     final uses = <String, Set<String>>{};
     Future<void> read(String f) async {
       if (uses.containsKey(f)) return;
