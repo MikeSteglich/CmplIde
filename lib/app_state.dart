@@ -603,9 +603,9 @@ class AppState extends ChangeNotifier {
   /// whether the new model has files that would be lost
   Future<bool> hasNewFiles() async =>
       untitled &&
-      (await files.list(
-            directory!,
-          )).where((n) => kindOfFile(n) != FileKind.other).length >
+      (await files.list(directory!))
+              .where((n) => kindOfFile(n) != FileKind.other)
+              .length >
           1;
 
   /// removes the folder of a model that was never saved
@@ -1121,6 +1121,12 @@ class AppState extends ChangeNotifier {
         if (n.isNotEmpty) n,
     ];
   }
+
+  /// texts of the XlsData files of the models shown that name the Excel file [from], with [to] in its place
+  Future<Map<String, String>> withBook(String from, String to) async => {
+    for (final f in {for (final m in models) ...m.shown})
+      if (bookOf[f] == from) f: renameWorkbook(await _textOf(f), to),
+  };
 
   Future<void> renameInModel(String model, String from, String to) async {
     final d = await _openText(model);

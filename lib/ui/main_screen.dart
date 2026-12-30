@@ -654,9 +654,8 @@ class MainScreenState extends State<MainScreen> {
     if (written.isNotEmpty) {
       final folder = state.diskFolder;
       note('web.written', {
-        'files': [
-          for (final n in written) folder == null ? n : '$folder/$n',
-        ].join(', '),
+        'files': [for (final n in written) folder == null ? n : '$folder/$n']
+            .join(', '),
       });
     } else if (unplaced) {
       note('web.savedBrowser');
@@ -1078,8 +1077,8 @@ class MainScreenState extends State<MainScreen> {
   Future<void> _replaceFile() => _try(() async {
     final d = state.currentFile;
     if (d == null) return;
-    final bytes = await _read(d.name, p.extension(d.name).toLowerCase());
-    if (bytes == null) return;
+    final loaded = await _read(d.name, p.extension(d.name).toLowerCase());
+    if (loaded == null) return;
     if (!mounted) return;
     final ok =
         !d.dirty ||
@@ -1088,7 +1087,7 @@ class MainScreenState extends State<MainScreen> {
               (s('web.replaceYes'), true),
             ]) ==
             true;
-    if (ok) await state.putIn({d.name: bytes});
+    if (ok) await state.putIn({d.name: loaded.bytes});
   });
 
   /// "Save as" for a file: a copy of the model, which is shown from then on. Elsewhere it needs the files that belong
@@ -1258,8 +1257,9 @@ class MainScreenState extends State<MainScreen> {
   /// folders chosen in this window, by project: a file of them can be read again without a question
   final Map<String, Picked> _chosen = {};
 
-  /// Creates or loads the file [name] that the model needs, as the user decides; false: neither.
-  Future<bool> _provide(String name) async {
+  /// Creates or loads the file [name] that the model needs, as the user decides. Its name now: a loaded Excel file
+  /// keeps its own; null: neither.
+  Future<String?> _provide(String name) async {
     final dir = state.directory!, web = state.store != null;
     if (_chosen[dir] case final chosen?) {
       final found = await findLacking(await state.projectFiles(), chosen.files);
@@ -1267,37 +1267,85 @@ class MainScreenState extends State<MainScreen> {
         await state.addFiles({
           for (final e in found.entries) e.key: await e.value.read(),
         }, from: found);
-        return true;
+        return name;
       }
     }
-    if (!mounted) return false;
+    if (!mounted) return null;
     final kind = kindOfFile(name), ext = p.extension(name).toLowerCase();
     // an old Excel file cannot be created
-    final creates = !state.bookOf.containsValue(name) || kind == FileKind.excel;
-    final create = await ask<bool?>(context, name, s('file.createText'), [
+    final book = state.bookOf.containsValue(name);
+    final creates = !book || kind == FileKind.excel;
+    final text = s(book ? 'file.createBook' : 'file.createText');
+    final create = await ask<bool?>(context, name, text, [
       (s('cancel'), null),
       (s('file.load'), false),
       if (creates) (s('file.create'), true),
     ]);
-    if (create == null) return false;
-    final Uint8List? bytes;
+    if (create == null) return null;
+    final Uint8List bytes;
     if (!create) {
-      bytes = await _read(name, ext);
+      final loaded = await _read(name, ext);
+      if (loaded == null) return null;
+      if (book) return _useBook(name, loaded.name, loaded.bytes);
+      bytes = loaded.bytes;
     } else if (kind == FileKind.excel) {
       final sheets = await state.sheetsFor(name);
       bytes = newWorkbook(sheets.isEmpty ? [s('xls.sheet1')] : sheets);
     } else {
       bytes = Uint8List.fromList(utf8.encode(_template(name)));
     }
-    if (bytes == null) return false;
     await state.putIn({name: bytes});
     if (web) await state.updateDisk();
     state.showInList([name]);
-    return true;
+    return name;
   }
 
-  /// content of a file chosen for [name]
-  Future<Uint8List?> _read(String name, String ext) async {
+  /// Puts the Excel file [loaded] into the folder in place of [missing] and names it so in the XlsData files; null: the
+  /// user does not want to.
+  Future<String?> _useBook(
+    String missing,
+    String loaded,
+    Uint8List bytes,
+  ) async {
+    // < and > enclose the name in the XlsData file
+    final base = loaded.replaceAll(RegExp('[<>]'), '_');
+    final folder = p.posix.dirname(missing);
+    final name = base.toLowerCase() == p.posix.basename(missing).toLowerCase()
+        ? missing
+        : folder == '.'
+        ? base
+        : p.posix.join(folder, base);
+    final dir = state.directory!;
+    var write = true;
+    if (await _differs(dir, name, bytes)) {
+      if (!mounted) return null;
+      final replace = await ask<bool?>(
+        context,
+        name,
+        s('file.bookExists', {'name': name}),
+        [
+          (s('cancel'), null),
+          (s('web.replaceYes'), true),
+          (s('file.useExisting'), false),
+        ],
+      );
+      if (replace == null) return null;
+      write = replace;
+    } else if (await state.files.exists(dir, name)) {
+      write = false; // the file itself was chosen
+    }
+    await state.putIn({
+      if (write) name: bytes,
+    }, name == missing ? const {} : await state.withBook(missing, name));
+    state.showInList([name]);
+    return name;
+  }
+
+  /// a file chosen for [name], with its own name
+  Future<({String name, Uint8List bytes})?> _read(
+    String name,
+    String ext,
+  ) async {
     if (state.store == null) {
       final f = await openFile(
         initialDirectory: _folder,
@@ -1306,7 +1354,7 @@ class MainScreenState extends State<MainScreen> {
             XTypeGroup(label: name, extensions: [ext.substring(1)]),
         ],
       );
-      return f?.readAsBytes();
+      return f == null ? null : (name: f.name, bytes: await f.readAsBytes());
     }
     final contents = (await _pick())?.$2;
     if (contents == null) return null;
@@ -1315,8 +1363,11 @@ class MainScreenState extends State<MainScreen> {
         contents.keys
             .where((n) => p.extension(n).toLowerCase() == ext)
             .firstOrNull;
-    if (same == null && mounted) showNote(context, s('web.notFound'));
-    return contents[same];
+    if (same == null) {
+      if (mounted) showNote(context, s('web.notFound'));
+      return null;
+    }
+    return (name: p.posix.basename(same), bytes: contents[same]!);
   }
 
   /// models whose note about files outside of the folder was closed
@@ -1369,9 +1420,10 @@ class MainScreenState extends State<MainScreen> {
       if (list.isEmpty) return true;
       final name = list.first;
       if (!asked.add(name)) return true; // the computation reports it
-      if (!(isOutside(name) ? await _bringIn(model) : await _provide(name))) {
-        return false;
-      }
+      final done = isOutside(name)
+          ? await _bringIn(model)
+          : await _provide(name) != null;
+      if (!done) return false;
     }
   }
 
@@ -1495,7 +1547,9 @@ class MainScreenState extends State<MainScreen> {
         }
         return;
       }
-      if (!await _provide(name)) return;
+      final now = await _provide(name);
+      if (now == null) return;
+      name = now;
     }
     await state.open(name);
   });
@@ -2458,9 +2512,8 @@ class MainScreenState extends State<MainScreen> {
           ],
           if (state.recent.isNotEmpty) ...[
             Text(
-              s(
-                state.store == null ? 'recent.projects' : 'web.projects',
-              ).toUpperCase(),
+              s(state.store == null ? 'recent.projects' : 'web.projects')
+                  .toUpperCase(),
               style: Ui.sectionLabel,
             ),
             const SizedBox(height: 4),
