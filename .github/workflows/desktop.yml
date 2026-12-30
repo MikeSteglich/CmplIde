@@ -39,7 +39,7 @@ jobs:
               'linux': {'name': 'Linux', 'os': 'ubuntu-22.04'},
               'windows': {'name': 'Windows', 'os': 'windows-latest'},
               'macos': {'name': 'macOS', 'os': 'macos-15'},
-              # built on an Intel runner - the app itself is universal, cmpl and cmplStarter are not
+              # built on an Intel runner - the app itself is universal, cmpl and SCIP are not
               'macos-intel': {'name': 'macOS-Intel', 'os': 'macos-15-intel'},
           }
           print('include=' + json.dumps([v for k, v in systems.items() if k in text.split()]))
