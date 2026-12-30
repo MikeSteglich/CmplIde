@@ -87,8 +87,9 @@ void main() {
     }
   });
 
-  Future<void> settle(WidgetTester t) async {
-    for (var i = 0; i < 120; i++) {
+  /// Nearly each step with a file needs a turn. Saving as a bundle takes about 100 of them, more on a slow disk.
+  Future<void> settle(WidgetTester t, {int turns = 120}) async {
+    for (var i = 0; i < turns; i++) {
       await t.runAsync(
         // files take longer on Windows, above all with a virus scanner
         () => Future<void>.delayed(
@@ -133,7 +134,7 @@ void main() {
   Future<void> saveAs(WidgetTester t, String kind) async {
     await menu(t, 'Speichern unter …');
     await t.tap(find.textContaining(kind));
-    await settle(t);
+    await settle(t, turns: kind == 'CMPL-Mappe' ? 400 : 120);
   }
 
   final windows = TargetPlatformVariant.only(TargetPlatform.windows);
