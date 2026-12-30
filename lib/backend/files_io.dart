@@ -4,10 +4,15 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 
 import 'files.dart';
+import 'trash_io.dart';
 
 ProjectFiles createFiles() => LocalFiles();
 
 class LocalFiles implements ProjectFiles {
+  final Future<bool> Function(String path) _trash;
+  LocalFiles({Future<bool> Function(String path) trash = moveToTrash})
+    : _trash = trash;
+
   File _file(String dir, String name) => File(p.normalize(p.join(dir, name)));
 
   @override
@@ -50,6 +55,17 @@ class LocalFiles implements ProjectFiles {
       rethrow;
     }
   }
+
+  @override
+  Future<bool> toTrash(String dir, String name) async {
+    final file = File(p.normalize(p.absolute(dir, name)));
+    return await _trash(file.path) &&
+        await FileSystemEntity.type(file.path, followLinks: false) ==
+            FileSystemEntityType.notFound;
+  }
+
+  @override
+  Future<void> delete(String dir, String name) => _file(dir, name).delete();
 
   @override
   Future<DateTime?> modified(String dir, String name) async {

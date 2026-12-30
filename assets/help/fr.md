@@ -31,6 +31,7 @@ Il se compose de variables (`var`), d’une fonction objectif (`obj`) et de cont
 - **Un dossier par modèle :** Tous les fichiers d’un modèle doivent se trouver dans son dossier.
 - **Paquet CMPL** (`.cmplz`) : un seul fichier avec le modèle et tous ses fichiers. Il est créé avec « Enregistrer sous » et se transmet facilement.
 - **Exporter** écrit le fichier actuel ou tous les fichiers à un autre endroit.
+- **Supprimer :** Clic droit sur un fichier de la liste, appui long sur une tablette, ou menu « Fichier ». Pour un modèle, vous choisissez les fichiers associés à supprimer avec lui. Sur l’ordinateur, ils vont dans la corbeille ; dans le navigateur, ils sont supprimés définitivement.
 
 ## Types de fichiers
 

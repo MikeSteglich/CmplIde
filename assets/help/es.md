@@ -31,6 +31,7 @@ Consta de variables (`var`), una función objetivo (`obj`) y restricciones (`con
 - **Una carpeta por modelo:** Todos los archivos de un modelo deben estar en su carpeta.
 - **Paquete CMPL** (`.cmplz`): un solo archivo con el modelo y todos sus archivos. Se crea con «Guardar como» y es fácil de compartir.
 - **Exportar** escribe el archivo actual o todos los archivos en otro lugar.
+- **Eliminar:** Clic derecho en un archivo de la lista, pulsación larga en la tableta, o menú «Archivo». En un modelo, usted elige qué archivos asociados se eliminan con él. En el ordenador van a la papelera; en el navegador se eliminan definitivamente.
 
 ## Tipos de archivos
 

@@ -66,6 +66,12 @@ abstract class ProjectFiles {
   /// writes the whole file or leaves the old one
   Future<void> write(String dir, String name, List<int> bytes);
 
+  /// Moves the file to the trash of the system; false: there is none for it, and the file stays.
+  Future<bool> toTrash(String dir, String name);
+
+  /// deletes the file for good
+  Future<void> delete(String dir, String name);
+
   /// last change, to notice changes by other programs
   Future<DateTime?> modified(String dir, String name);
 

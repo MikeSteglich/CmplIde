@@ -104,6 +104,16 @@ abstract class Disk {
   Future<void> pull(String dir, {Iterable<String>? names});
 
   Future<bool> exists(String dir, String name);
+
+  /// Deletes the file on the disk for good, if the browser can write it, after [allow]. In a bundle only its entry is
+  /// gone once the bundle is written.
+  Future<void> delete(String dir, String name);
+
+  /// Deletes the file of the bundle on the disk, as far as the browser can do it.
+  Future<void> deleteBundle(String dir);
+
+  /// the project [dir] is gone in the browser
+  Future<void> forget(String dir);
 }
 
 Disk createDisk(ProjectFiles files) => impl.createDisk(files);

@@ -53,6 +53,9 @@ class ModelFiles {
   List<String> get shown => [...files, ...more];
 }
 
+/// A file in the question before deleting. [usedBy]: files that name it and stay.
+typedef DeleteItem = ({String name, List<String> usedBy, bool chosen});
+
 /// file opened before, with its project
 typedef RecentFile = ({String directory, String name});
 
@@ -290,6 +293,9 @@ class AppState extends ChangeNotifier {
         pending = {
           for (final e in now.entries)
             if (b.times[e.key] != e.value) e.key,
+          // deleted here, but still in the bundle
+          for (final n in b.times.keys)
+            if (!now.containsKey(n)) n,
         };
         notifyListeners();
       }
@@ -1333,6 +1339,203 @@ class AppState extends ChangeNotifier {
     await _rebuild(await files.list(directory!));
     showInList([name]);
     await open(name);
+  }
+
+  //*********** deleting ************
+
+  /// whether the model [name] is all there is: a new one, or the only one of a bundle
+  Future<bool> isWhole(String name) async =>
+      kindOfFile(name) == FileKind.model &&
+      (untitled ||
+          bundle != null && modelOf(await files.list(directory!)) == name);
+
+  /// The file [name] and those it needs, which may be deleted with it. Of a model those are chosen that no other file of
+  /// the folder uses, but no included models: they may be used alone.
+  Future<List<DeleteItem>> deletable(String name) async {
+    final dir = directory!, names = await files.list(dir);
+    final uses = <String, Set<String>>{};
+    Future<void> read(String f) async {
+      if (uses.containsKey(f)) return;
+      final kind = kindOfFile(f), found = uses[f] = <String>{};
+      if (kind != FileKind.model && kind != FileKind.xls) return;
+      List<String> list;
+      try {
+        final text = await _textOf(f);
+        final folder = p.dirname(f);
+        list = kind == FileKind.xls
+            ? [?workbookOf(text)]
+            : [
+                for (final g in filesOfModel(p.basename(f), text))
+                  folder == '.' || isOutside(g) && p.isAbsolute(g)
+                      ? g
+                      : p.join(folder, g),
+              ];
+      } catch (_) {
+        return; // not readable or not there
+      }
+      for (final g in list) {
+        if (g.isEmpty || isOutside(g)) continue;
+        found.add(_bookName(p.normalize(g).replaceAll(r'\', '/'), names));
+      }
+      for (final g in found.toList()) {
+        await read(g);
+      }
+    }
+
+    // all models of the folder, also those not shown
+    for (final n in {name, ...names}) {
+      await read(n);
+    }
+    final all = [name];
+    for (var i = 0; i < all.length; i++) {
+      for (final f in uses[all[i]]!) {
+        if (!all.contains(f)) all.add(f);
+      }
+    }
+    final stay = {
+      for (final f in uses.keys)
+        if (!all.contains(f) || f != name && kindOfFile(f) == FileKind.model) f,
+    };
+    List<String> usedBy(String f) => [
+      for (final e in uses.entries)
+        if (e.key != f && stay.contains(e.key) && e.value.contains(f)) e.key,
+    ];
+    for (var more = true; more;) {
+      final now = [
+        for (final f in all)
+          if (f != name && !stay.contains(f) && usedBy(f).isNotEmpty) f,
+      ];
+      stay.addAll(now);
+      more = now.isNotEmpty;
+    }
+    return [
+      for (final f in all)
+        if (f == name || await files.exists(dir, f))
+          (
+            name: f,
+            usedBy: usedBy(f),
+            chosen:
+                f == name ||
+                kindOfFile(name) == FileKind.model && !stay.contains(f),
+          ),
+    ];
+  }
+
+  /// Deletes files of the project: on the desktop to the trash, with [forGood] and in the browser for good. In a bundle
+  /// they are gone when it is saved. Returns those that cannot be moved to the trash, they stay.
+  Future<List<String>> deleteFiles(
+    Iterable<String> names, {
+    bool forGood = false,
+  }) async {
+    final dir = directory!, left = <String>[], gone = <String>{};
+    final copy = untitled || _bundles.containsKey(dir);
+    try {
+      for (final n in names) {
+        await disk?.delete(dir, n);
+        if (store != null || copy || forGood) {
+          await files.delete(dir, n);
+        } else if (!await files.toTrash(dir, n)) {
+          left.add(n);
+          continue;
+        }
+        _bundles[dir]?.times.putIfAbsent(n, () => null);
+        gone.add(n);
+      }
+    } finally {
+      if (gone.isNotEmpty) await _deleted(dir, gone);
+    }
+    return left;
+  }
+
+  Future<void> _deleted(String dir, Set<String> gone) async {
+    if (bundle == null) {
+      await _forgetRecent((f) => f.directory == dir && gone.contains(f.name));
+    }
+    if (dir != directory) return;
+    List<String> names;
+    try {
+      names = await files.list(dir);
+    } catch (_) {
+      names = const []; // the browser has no empty projects
+    }
+    if (gone.contains(only) || names.isEmpty && store != null) {
+      return closeProject(empty: names.isEmpty);
+    }
+    if (gone.contains(solvedModel)) _clearResults();
+    for (final n in gone) {
+      final d = documents.remove(n), b = workbooks.remove(n);
+      _opening.remove(n);
+      _closedData.remove(n);
+      _closedModels.remove(n);
+      _xlsTexts.remove(n);
+      expanded.remove(n);
+      if (d != null && d == current) current = null;
+      if (b != null && b == currentBook) currentBook = null;
+      d?.dispose();
+      b?.dispose();
+    }
+    if (gone.contains(model)) model = null;
+    notifyListeners();
+    await _rebuild(names);
+    await updateDisk();
+    final next = model ?? models.firstOrNull?.name;
+    if (currentFile == null && next != null) await open(next);
+  }
+
+  /// Deletes the new model or the whole bundle that is open; false: the bundle cannot be moved to the trash, it stays.
+  Future<bool> deleteWhole({bool forGood = false}) async {
+    final dir = directory!;
+    if (bundlePath case final path?) {
+      final folder = p.dirname(path), name = p.basename(path);
+      if (forGood) {
+        await files.delete(folder, name);
+      } else if (!await files.toTrash(folder, name)) {
+        return false;
+      }
+      await _forgetRecent((f) => f.directory == folder && f.name == name);
+    } else if (store != null) {
+      await disk?.deleteBundle(dir);
+      await _forgetRecent((f) => f.directory == dir);
+      if (!untitled) await files.removePlace(dir);
+    }
+    await closeProject(empty: store != null);
+    return true;
+  }
+
+  Future<void> _forgetRecent(bool Function(RecentFile f) gone) async {
+    await prefs.reload();
+    await prefs.setStringList('recentFiles', [
+      for (final f in recentFiles)
+        if (!gone(f)) jsonEncode([f.directory, f.name]),
+    ]);
+  }
+
+  /// Back to the start page. [empty]: nothing is left of the project.
+  Future<void> closeProject({bool empty = false}) async {
+    final dir = directory!, copy = untitled || bundlePath != null;
+    _close();
+    expanded.clear();
+    directory = null;
+    bundle = null;
+    only = null;
+    untitled = false;
+    pending = const {};
+    diskFolder = null;
+    models = const [];
+    missing.clear();
+    excelFiles = const [];
+    fullResults = false;
+    notifyListeners();
+    if (copy) await removeNew(dir);
+    if (empty) {
+      await disk?.forget(dir);
+      await prefs.setStringList('recent', [
+        ...?prefs.getStringList('recent')?.where((d) => d != dir),
+      ]);
+    }
+    await prefs.remove('last');
+    await _loadProjects();
+    notifyListeners();
   }
 
   //*********** computation ************

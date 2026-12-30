@@ -1679,6 +1679,126 @@ class MainScreenState extends State<MainScreen> {
     await state.open(name);
   });
 
+  VoidCallback? get _deleteCurrent {
+    final name = state.currentFile?.name;
+    return name == null || state.running || isOutside(name)
+        ? null
+        : () => _delete(name);
+  }
+
+  /// Asks which of the files that belong to [name] are deleted with it, and deletes them.
+  Future<void> _delete(String name) => _try(() async {
+    final dir = state.directory!, disk = state.disk, bundle = state.bundle;
+    if (await state.isWhole(name)) {
+      final label = bundle ?? name;
+      if (!mounted) return;
+      final ok = await confirmDelete(
+        context,
+        s,
+        s('delete.title', {'name': label}),
+        state.untitled
+            ? s('delete.new')
+            : [
+                s('delete.bundle'),
+                if (disk == null)
+                  s('delete.trash')
+                else
+                  s(disk.writes ? 'delete.disk' : 'delete.browser'),
+              ].join(' '),
+        const [],
+      );
+      if (ok == null || dir != state.directory) return;
+      if (bundle != null && disk != null && disk.writes) {
+        if (!await disk.allow(dir, const ['.bundle'])) {
+          if (mounted) showNote(context, s('delete.notAllowed'));
+          return;
+        }
+      }
+      if (!await state.deleteWhole() && await _forGood([label])) {
+        await state.deleteWhole(forGood: true);
+      }
+      return;
+    }
+    final items = await state.deletable(name);
+    var onDisk = false;
+    for (final i in items) {
+      onDisk = onDisk || disk != null && await disk.hasPlace(dir, i.name);
+    }
+    final model = kindOfFile(name) == FileKind.model;
+    if (!mounted) return;
+    final names = await confirmDelete(
+      context,
+      s,
+      s('delete.title', {'name': name}),
+      [
+        if (items.first.usedBy case final u when u.isNotEmpty)
+          s('delete.used', {'files': u.join(', ')}),
+        if (items.length > 1) s(model ? 'delete.with' : 'delete.withBook'),
+        s(
+          bundle != null
+              ? 'delete.inBundle'
+              : state.untitled
+              ? 'delete.forGood'
+              : disk == null
+              ? 'delete.trash'
+              : onDisk
+              ? 'delete.disk'
+              : 'delete.browser',
+        ),
+      ].join('\n\n'),
+      [
+        if (items.length > 1)
+          for (final i in items)
+            (
+              name: i.name,
+              note: [
+                if (i.name != name && i.usedBy.isNotEmpty)
+                  s('delete.usedBy', {'files': i.usedBy.join(', ')})
+                else if (i.name != name &&
+                    model &&
+                    kindOfFile(i.name) == FileKind.model)
+                  s('delete.included'),
+                if (state.unsaved.any((d) => d.name == i.name))
+                  s('delete.unsaved'),
+              ].join(', '),
+              chosen: i.chosen,
+              fixed: i.name == name,
+            ),
+      ],
+    );
+    if (names == null || dir != state.directory) return;
+    final list = {name, ...names};
+    if (bundle != null &&
+        !(await state.files.list(
+          dir,
+        )).any((n) => kindOfFile(n) == FileKind.model && !list.contains(n))) {
+      if (mounted) showNote(context, s('delete.lastModel'));
+      return;
+    }
+    // the question of the browser must follow the click directly
+    if (onDisk && !await disk!.allow(dir, list)) {
+      if (mounted) showNote(context, s('delete.notAllowed'));
+      return;
+    }
+    _chosen.remove(dir); // the files would come back from there
+    final left = await state.deleteFiles(list);
+    if (left.isNotEmpty && dir == state.directory && await _forGood(left)) {
+      await state.deleteFiles(left, forGood: true);
+    }
+  });
+
+  /// after the trash has refused [names]
+  Future<bool> _forGood(List<String> names) async =>
+      mounted &&
+      await confirmDelete(
+            context,
+            s,
+            s('delete.noTrash'),
+            '${s('delete.noTrashText')}\n\n${names.join('\n')}',
+            const [],
+          ) !=
+          null;
+
   Future<void> _goToLine() async {
     final d = state.currentBook == null ? state.current : null;
     if (d == null) return;
@@ -1821,6 +1941,7 @@ class MainScreenState extends State<MainScreen> {
               _key(LogicalKeyboardKey.keyP),
             ),
           ],
+          [Command(s('delete.menu'), _deleteCurrent)],
           if (system != null)
             [Command(s('window.new'), () => _try(system.newWindow))],
           if (!_systemMenu) [_settings],
@@ -2181,7 +2302,11 @@ class MainScreenState extends State<MainScreen> {
                             if (state.sidebar) ...[
                               SizedBox(
                                 width: side,
-                                child: Sidebar(state: state, onOpen: _open),
+                                child: Sidebar(
+                                  state: state,
+                                  onOpen: _open,
+                                  onDelete: state.running ? null : _delete,
+                                ),
                               ),
                               Splitter(
                                 Axis.vertical,
@@ -2252,6 +2377,7 @@ class MainScreenState extends State<MainScreen> {
           Command.menu(s('project.recent'), m),
         Command(s('file.saveAs'), state.currentFile == null ? null : _saveAs),
         Command(s('file.saveAll'), _canSaveAll ? _saveAll : null),
+        Command(s('delete.menu'), _deleteCurrent),
         if (system != null)
           Command(s('window.new'), () => _try(system.newWindow)),
       ],

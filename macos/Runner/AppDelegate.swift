@@ -11,6 +11,9 @@ class AppDelegate: FlutterAppDelegate {
   func connect(_ messenger: FlutterBinaryMessenger) {
     channel = FlutterMethodChannel(name: "cmplStudio/files", binaryMessenger: messenger)
     channel!.setMethodCallHandler { [weak self] call, result in
+      if call.method == "trash", let path = call.arguments as? String {
+        return result((try? FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)) != nil)
+      }
       guard let self = self, call.method == "ready" else { return result(FlutterMethodNotImplemented) }
       self.ready = true
       result(self.waiting)

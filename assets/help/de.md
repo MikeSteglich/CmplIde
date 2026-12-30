@@ -31,6 +31,7 @@ Es besteht aus Variablen (`var`), einer Zielfunktion (`obj`) und Nebenbedingunge
 - **Ein Ordner je Modell:** Alle Dateien eines Modells gehören in seinen Ordner.
 - **CMPL-Mappe** (`.cmplz`): eine Datei mit dem Modell und allen seinen Dateien. Sie entsteht mit „Speichern unter“ und lässt sich leicht weitergeben.
 - **Exportieren** schreibt die aktuelle Datei oder alle Dateien an einen anderen Ort.
+- **Löschen:** Rechtsklick auf eine Datei in der Liste, auf dem Tablet lange drücken, oder Menü „Ablage“. Bei einem Modell wählen Sie, welche zugehörigen Dateien mit gelöscht werden. Am Computer kommen sie in den Papierkorb, im Browser werden sie endgültig gelöscht.
 
 ## Dateiarten
 

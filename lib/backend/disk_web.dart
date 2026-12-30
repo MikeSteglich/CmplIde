@@ -331,7 +331,7 @@ class _Disk implements Disk {
 
   @override
   Future<void> moveTo(String dir, Object folder) async {
-    await _forget(dir);
+    await forget(dir);
     await link(dir, const {}, folder);
   }
 
@@ -476,8 +476,12 @@ class _Disk implements Disk {
   @override
   Future<void> linkBundle(String dir, String name, [Object? handle]) async {
     final h = handle as web.FileSystemFileHandle?;
-    for (final n in (await _files.all(dir)).keys) {
+    final names = (await _files.all(dir)).keys.toSet();
+    for (final n in names) {
       await downloaded(dir, n);
+    }
+    for (final k in await _db.keys(dir)) {
+      if (!names.contains(p.relative(k, from: dir))) await _db.delete(k);
     }
     await _db.put(
       _key(dir, _bundle),
@@ -570,6 +574,15 @@ class _Disk implements Disk {
         result.add(name);
       }
     }
+    // deleted here, but still in the bundle
+    if (bundle) {
+      for (final k in await _db.keys(dir)) {
+        final name = p.relative(k, from: dir);
+        if (name != _bundle && !await _files.exists(dir, name)) {
+          result.add(name);
+        }
+      }
+    }
     return result;
   }
 
@@ -613,7 +626,31 @@ class _Disk implements Disk {
     }
   }
 
-  Future<void> _forget(String dir) async {
+  @override
+  Future<void> delete(String dir, String name) async {
+    if (await bundleOf(dir) != null) return;
+    final h =
+        await _inFolder(dir, name) ?? (await _get(_key(dir, name)))?.handle;
+    await _remove(h);
+    await _db.delete(_key(dir, name));
+  }
+
+  @override
+  Future<void> deleteBundle(String dir) async =>
+      _remove((await _get(_key(dir, _bundle)))?.handle);
+
+  /// remove() is a method of Chrome and Edge, which are the browsers that have handles
+  static Future<void> _remove(web.FileSystemHandle? h) async {
+    if (h == null) return;
+    try {
+      await h.callMethod<JSPromise<JSAny?>>('remove'.toJS).toDart;
+    } catch (e) {
+      if (!'$e'.contains('NotFoundError')) rethrow; // already gone
+    }
+  }
+
+  @override
+  Future<void> forget(String dir) async {
     for (final k in await _db.keys(dir)) {
       await _db.delete(k);
     }

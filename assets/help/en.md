@@ -31,6 +31,7 @@ It consists of variables (`var`), an objective function (`obj`) and constraints 
 - **One folder per model:** All files of a model belong in its folder.
 - **CMPL bundle** (`.cmplz`): one file with the model and all its files. It is created with "Save as" and is easy to pass on.
 - **Export** writes the current file or all files to another place.
+- **Deleting:** Right-click a file in the list, press long on a tablet, or use the menu "File". For a model you choose which of its files are deleted with it. On the computer they go to the trash, in the browser they are deleted for good.
 
 ## Types of files
 

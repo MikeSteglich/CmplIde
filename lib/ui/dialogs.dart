@@ -3,6 +3,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../i18n/strings.dart';
+import 'theme.dart';
 
 /// short note at the lower edge
 void showNote(BuildContext context, String text) =>
@@ -42,6 +43,75 @@ Future<T?> ask<T>(
     ],
   ),
 );
+
+/// Question before deleting; [items]: files the user may choose, a fixed one stays chosen. The names of the chosen ones,
+/// null if cancelled.
+Future<Set<String>?> confirmDelete(
+  BuildContext context,
+  Strings s,
+  String title,
+  String text,
+  List<({String name, String note, bool chosen, bool fixed})> items,
+) {
+  final chosen = {
+    for (final i in items)
+      if (i.chosen) i.name,
+  };
+  return showDialog<Set<String>>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) => AlertDialog(
+        title: Text(title, style: const TextStyle(fontSize: 18)),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(text),
+                if (items.isNotEmpty) const SizedBox(height: 10),
+                for (final i in items)
+                  CheckboxListTile(
+                    value: chosen.contains(i.name),
+                    onChanged: i.fixed
+                        ? null
+                        : (v) => setState(
+                            () =>
+                                v! ? chosen.add(i.name) : chosen.remove(i.name),
+                          ),
+                    enabled: true,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: Text(i.name, style: const TextStyle(fontSize: 14)),
+                    subtitle: i.note.isEmpty
+                        ? null
+                        : Text(i.note, style: Ui.small),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(context),
+            child: Text(s('cancel')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Ui.error,
+              foregroundColor: Ui.onAccent,
+            ),
+            onPressed: () => Navigator.pop(context, chosen),
+            child: Text(s('delete')),
+          ),
+        ],
+      ),
+    ),
+  );
+}
 
 /// input of one value for each of [names], null if cancelled
 Future<List<String>?> askValues(

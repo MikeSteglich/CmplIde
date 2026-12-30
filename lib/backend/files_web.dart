@@ -55,6 +55,13 @@ class BrowserFiles implements ProjectFiles, ProjectStore {
     );
   }
 
+  /// a browser has no trash
+  @override
+  Future<bool> toTrash(String dir, String name) async => false;
+
+  @override
+  Future<void> delete(String dir, String name) => _db.delete(_key(dir, name));
+
   @override
   Future<DateTime?> modified(String dir, String name) async {
     final f = await _get(dir, name);

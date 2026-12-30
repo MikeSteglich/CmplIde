@@ -31,6 +31,7 @@ con:
 - **Una cartella per modello:** Tutti i file di un modello devono trovarsi nella sua cartella.
 - **Pacchetto CMPL** (`.cmplz`): un unico file con il modello e tutti i suoi file. Si crea con «Salva con nome» ed è facile da condividere.
 - **Esporta** scrive il file attuale o tutti i file in un altro posto.
+- **Eliminare:** Clic destro su un file dell’elenco, pressione prolungata sul tablet, oppure menu “File”. Per un modello si sceglie quali file associati eliminare insieme. Sul computer finiscono nel cestino, nel browser vengono eliminati definitivamente.
 
 ## Tipi di file
 
