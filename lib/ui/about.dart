@@ -123,6 +123,13 @@ Future<void> showAbout(BuildContext context, AppState state) async {
               ),
               const SizedBox(height: 16),
               Text(
+                s('about.thanksTitle'),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 6),
+              text(s('about.thanks')),
+              const SizedBox(height: 16),
+              Text(
                 '© 2026 Mike Steglich, Technische Hochschule Wildau',
                 style: Ui.small,
               ),

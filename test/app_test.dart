@@ -530,6 +530,7 @@ void main() {
     }
     expect(find.textContaining('Coliop'), findsNothing);
     expect(find.text('Claude (Anthropic)'), findsNWidgets(2));
+    expect(find.textContaining('Katrin Kampe'), findsOneWidget);
     await shot(t, 'about');
     await finish(t);
   });
