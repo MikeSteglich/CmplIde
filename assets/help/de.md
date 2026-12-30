@@ -186,7 +186,7 @@ Geben Sie den Variablen dabei immer eine untere und eine obere Grenze. Ohne Gren
 
 ## Quadratische und nichtlineare Modelle
 
-Produkte, Quotienten, Potenzen und Funktionen wie `sqrt`, `exp`, `ln` oder `sin` sind auch mit Variablen möglich. CMPL wählt dafür den Solver SCIP.
+Produkte, Quotienten, Potenzen und Funktionen wie `sqrt`, `exp`, `ln` oder `sin` sind auch mit Variablen möglich. CMPL wählt dafür den Solver SCIP. Gurobi kann ab Version 14 ebenfalls nichtlineare Modelle lösen. Wählen Sie es dafür mit `%solver gurobi` aus.
 
 ```run 4
 var:

@@ -186,7 +186,7 @@ Dé siempre a estas variables un límite inferior y uno superior. Sin límites, 
 
 ## Modelos cuadráticos y no lineales
 
-Los productos, los cocientes, las potencias y las funciones como `sqrt`, `exp`, `ln` o `sin` también son posibles con variables. En ese caso, CMPL elige el solver SCIP.
+Los productos, los cocientes, las potencias y las funciones como `sqrt`, `exp`, `ln` o `sin` también son posibles con variables. En ese caso, CMPL elige el solver SCIP. A partir de la versión 14, Gurobi también puede resolver modelos no lineales. Para ello, elíjalo con `%solver gurobi`.
 
 ```run 4
 var:

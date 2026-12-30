@@ -186,7 +186,7 @@ Always give these variables a lower and an upper bound. Without bounds the resul
 
 ## Quadratic and nonlinear models
 
-Products, quotients, powers and functions such as `sqrt`, `exp`, `ln` or `sin` can also be used with variables. CMPL then selects the solver SCIP.
+Products, quotients, powers and functions such as `sqrt`, `exp`, `ln` or `sin` can also be used with variables. CMPL then selects the solver SCIP. From version 14, Gurobi can also solve nonlinear models. To use it, select it with `%solver gurobi`.
 
 ```run 4
 var:

@@ -186,7 +186,7 @@ Donnez toujours à ces variables une borne inférieure et une borne supérieure.
 
 ## Modèles quadratiques et non linéaires
 
-Les produits, les quotients, les puissances et les fonctions comme `sqrt`, `exp`, `ln` ou `sin` sont aussi possibles avec des variables. CMPL choisit alors le solveur SCIP.
+Les produits, les quotients, les puissances et les fonctions comme `sqrt`, `exp`, `ln` ou `sin` sont aussi possibles avec des variables. CMPL choisit alors le solveur SCIP. À partir de la version 14, Gurobi peut aussi résoudre des modèles non linéaires. Choisissez-le pour cela avec `%solver gurobi`.
 
 ```run 4
 var:
