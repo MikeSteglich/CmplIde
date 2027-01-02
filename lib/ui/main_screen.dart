@@ -32,7 +32,6 @@ import 'data_view.dart';
 import 'dialogs.dart';
 import 'editor_view.dart';
 import 'help.dart';
-import 'print.dart';
 import 'legal.dart';
 import 'results_panel.dart';
 import 'settings_dialog.dart';
@@ -101,6 +100,13 @@ class MainScreenState extends State<MainScreen> {
     // a hidden editor must not take any keys
     if (!state.fullResults) _window.requestFocus();
     state.toggleResults();
+  }
+
+  bool get _hasDocument => state.current != null || state.currentBook != null;
+  void _toggleDocument() {
+    // the focus may be in the results, which are hidden now
+    if (!state.fullDocument) _window.requestFocus();
+    state.toggleDocument();
   }
 
   @override
@@ -1935,11 +1941,6 @@ class MainScreenState extends State<MainScreen> {
                 s('bundle.replace'),
                 state.currentFile == null ? null : _replaceFile,
               ),
-            Command(
-              s('file.print'),
-              d == null ? null : () => _try(() => printText(d.name, d.text)),
-              _key(LogicalKeyboardKey.keyP),
-            ),
           ],
           [Command(s('delete.menu'), _deleteCurrent)],
           if (system != null)
@@ -2011,6 +2012,11 @@ class MainScreenState extends State<MainScreen> {
               s(state.fullResults ? 'view.halfResults' : 'view.fullResults'),
               state.directory == null ? null : _toggleResults,
               _key(LogicalKeyboardKey.keyE),
+            ),
+            Command(
+              s(state.fullDocument ? 'view.halfDocument' : 'view.fullDocument'),
+              _hasDocument ? _toggleDocument : null,
+              _key(LogicalKeyboardKey.keyE, shift: true),
             ),
           ],
           [
@@ -2297,6 +2303,7 @@ class MainScreenState extends State<MainScreen> {
                             .size('results', 280)
                             .clamp(90.0, max<double>(90, size.maxHeight - 200));
                         final full = state.fullResults;
+                        final alone = state.fullDocument && _hasDocument;
                         return Row(
                           children: [
                             if (state.sidebar) ...[
@@ -2329,16 +2336,18 @@ class MainScreenState extends State<MainScreen> {
                                             CrossAxisAlignment.stretch,
                                         children: [
                                           Expanded(child: _document()),
-                                          Splitter(
-                                            Axis.horizontal,
-                                            size: low,
-                                            after: true,
-                                            onMove: (d) =>
-                                                state.setSize('results', d),
-                                            onReset: () =>
-                                                state.setSize('results', 280),
-                                          ),
-                                          SizedBox(height: low),
+                                          if (!alone) ...[
+                                            Splitter(
+                                              Axis.horizontal,
+                                              size: low,
+                                              after: true,
+                                              onMove: (d) =>
+                                                  state.setSize('results', d),
+                                              onReset: () =>
+                                                  state.setSize('results', 280),
+                                            ),
+                                            SizedBox(height: low),
+                                          ],
                                         ],
                                       ),
                                     ),
@@ -2348,9 +2357,15 @@ class MainScreenState extends State<MainScreen> {
                                     right: 0,
                                     bottom: 0,
                                     height: full ? size.maxHeight : low,
-                                    child: ResultsPanel(
-                                      state: state,
-                                      onFull: _toggleResults,
+                                    child: Offstage(
+                                      offstage: alone,
+                                      child: ExcludeFocus(
+                                        excluding: alone,
+                                        child: ResultsPanel(
+                                          state: state,
+                                          onFull: _toggleResults,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -2687,28 +2702,40 @@ class MainScreenState extends State<MainScreen> {
 
   Widget _title(String name, bool dirty, [Widget? right]) => Container(
     height: 40,
-    padding: const EdgeInsets.symmetric(horizontal: 14),
+    padding: const EdgeInsets.only(left: 14, right: 4),
     child: Row(
       children: [
         Expanded(
-          child: Row(
-            children: [
-              Flexible(
-                child: Text(
-                  name,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onDoubleTap: _toggleDocument,
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    name,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
                 ),
-              ),
-              if (dirty)
-                Padding(
-                  padding: EdgeInsets.only(left: 7),
-                  child: Icon(Icons.circle, size: 7, color: Ui.accent),
-                ),
-            ],
+                if (dirty)
+                  Padding(
+                    padding: EdgeInsets.only(left: 7),
+                    child: Icon(Icons.circle, size: 7, color: Ui.accent),
+                  ),
+              ],
+            ),
           ),
         ),
         ?right,
+        const SizedBox(width: 4),
+        FullButton(
+          full: state.fullDocument,
+          tooltip: s(
+            state.fullDocument ? 'view.halfDocument' : 'view.fullDocument',
+          ),
+          onPressed: _toggleDocument,
+        ),
       ],
     ),
   );

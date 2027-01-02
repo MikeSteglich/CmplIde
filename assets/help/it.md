@@ -70,7 +70,7 @@ La versione web funziona come l’applicazione. Questi punti sono diversi:
 - **Messaggi:** errori e avvisi. Un clic porta alla riga del modello.
 - **Output:** testo di CMPL e del solver, anche quello di `echo`.
 
-Sugli schermi piccoli, la freccia a destra mostra i risultati a tutta altezza, un secondo clic riporta il modello.
+Sugli schermi piccoli, la freccia a destra mostra i risultati a tutta altezza, un secondo clic riporta il modello. Allo stesso modo, la freccia a destra sopra il modello o i dati ingrandisce quest’area. Quando si risolve, i risultati ricompaiono.
 
 ## Colonne
 
@@ -293,10 +293,10 @@ Su Mac si usa Cmd, su Windows e Linux Ctrl.
 | Cmd/Ctrl + O | Apri, con Maiusc una cartella |
 | Cmd/Ctrl + S | Salva, con Maiusc «Salva con nome» |
 | Cmd/Ctrl + Alt + S | Salva tutto |
-| Cmd/Ctrl + P | Stampa |
 | Cmd/Ctrl + F | Cerca |
 | Cmd/Ctrl + L | Vai alla riga |
 | Cmd/Ctrl + B | Mostrare e nascondere la barra laterale |
 | Cmd/Ctrl + E | Ingrandire i risultati, mostrare di nuovo il modello |
+| Cmd/Ctrl + Maiusc + E | Ingrandire il modello o i dati, mostrare di nuovo i risultati |
 | Cmd/Ctrl + più, meno, 0 | Ingrandire, ridurre, dimensioni effettive |
 | Cmd/Ctrl + virgola | Impostazioni |

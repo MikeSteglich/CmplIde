@@ -70,7 +70,7 @@ Die Web-Version funktioniert wie das Programm. Diese Punkte sind anders:
 - **Meldungen:** Fehler und Warnungen. Ein Klick führt zur Zeile im Modell.
 - **Ausgabe:** Text von CMPL und dem Solver, auch der von `echo`.
 
-Auf kleinen Displays zeigt der Pfeil rechts die Ergebnisse über die ganze Höhe, ein zweiter Klick holt das Modell zurück.
+Auf kleinen Displays zeigt der Pfeil rechts die Ergebnisse über die ganze Höhe, ein zweiter Klick holt das Modell zurück. Ebenso vergrößert der Pfeil rechts über dem Modell oder den Daten diesen Bereich. Beim Lösen erscheinen die Ergebnisse wieder.
 
 ## Spalten
 
@@ -293,10 +293,10 @@ Auf dem Mac gilt Cmd, unter Windows und Linux Ctrl (Strg).
 | Cmd/Ctrl + O | Öffnen, mit Shift einen Ordner |
 | Cmd/Ctrl + S | Speichern, mit Shift „Speichern unter“ |
 | Cmd/Ctrl + Alt + S | Alles speichern |
-| Cmd/Ctrl + P | Drucken |
 | Cmd/Ctrl + F | Suchen |
 | Cmd/Ctrl + L | Gehe zu Zeile |
 | Cmd/Ctrl + B | Seitenleiste ein- und ausblenden |
 | Cmd/Ctrl + E | Ergebnisse groß anzeigen, Modell wieder anzeigen |
+| Cmd/Ctrl + Shift + E | Modell oder Daten groß anzeigen, Ergebnisse wieder anzeigen |
 | Cmd/Ctrl + Plus, Minus, 0 | Größer, kleiner, Originalgröße |
 | Cmd/Ctrl + Komma | Einstellungen |

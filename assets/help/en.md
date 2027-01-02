@@ -70,7 +70,7 @@ The web version works like the application. These points are different:
 - **Messages:** errors and warnings. A click leads to the line in the model.
 - **Output:** text of CMPL and the solver, also that of `echo`.
 
-On small screens, the arrow on the right shows the results over the full height, a second click brings the model back.
+On small screens, the arrow on the right shows the results over the full height, a second click brings the model back. In the same way, the arrow on the right above the model or the data enlarges this area. The results appear again when you solve.
 
 ## Columns
 
@@ -293,10 +293,10 @@ Use Cmd on the Mac, and Ctrl on Windows and Linux.
 | Cmd/Ctrl + O | Open, with Shift a folder |
 | Cmd/Ctrl + S | Save, with Shift "Save as" |
 | Cmd/Ctrl + Alt + S | Save all |
-| Cmd/Ctrl + P | Print |
 | Cmd/Ctrl + F | Find |
 | Cmd/Ctrl + L | Go to line |
 | Cmd/Ctrl + B | Show and hide the sidebar |
 | Cmd/Ctrl + E | Enlarge the results, show the model again |
+| Cmd/Ctrl + Shift + E | Enlarge the model or the data, show the results again |
 | Cmd/Ctrl + plus, minus, 0 | Larger, smaller, actual size |
 | Cmd/Ctrl + comma | Settings |

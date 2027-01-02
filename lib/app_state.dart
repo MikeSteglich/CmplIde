@@ -141,6 +141,15 @@ class AppState extends ChangeNotifier {
   bool fullResults = false;
   void toggleResults() {
     fullResults = !fullResults;
+    fullDocument = false;
+    notifyListeners();
+  }
+
+  /// whether the model or its data take the place of the results, too; solving ends it
+  bool fullDocument = false;
+  void toggleDocument() {
+    fullDocument = !fullDocument;
+    fullResults = false;
     notifyListeners();
   }
 
@@ -1525,7 +1534,7 @@ class AppState extends ChangeNotifier {
     models = const [];
     missing.clear();
     excelFiles = const [];
-    fullResults = false;
+    fullResults = fullDocument = false;
     notifyListeners();
     if (copy) await removeNew(dir);
     if (empty) {
@@ -1614,6 +1623,7 @@ class AppState extends ChangeNotifier {
     solvedModel = name;
     status = RunStatus.running;
     tab = ResultTab.output;
+    fullDocument = false;
     notifyListeners();
     final watch = Stopwatch()..start();
     try {

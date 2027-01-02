@@ -38,9 +38,6 @@ dependencies:
   # resizable split panes (mirrors Qt's QSplitter)
   # parsing cmpl's .cmsg message XML
   xml: ^7.0.0
-  # PDF export/print for the "Print" action
-  printing: ^5.13.4
-  pdf: ^3.11.1
   # path helpers
   path: ^1.9.0
   # native window title/size control (mirrors QMainWindow::setWindowTitle / showMaximized)

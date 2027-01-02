@@ -591,6 +591,38 @@ void main() {
     await finish(t);
   });
 
+  testWidgets('model and data over the full height', (t) async {
+    await start(t);
+    final editor = find.byType(CodeEditor), panel = find.byType(ResultsPanel);
+    double high() => t.getSize(editor).height;
+    final height = high();
+    await t.tap(find.byTooltip('Modell und Daten groß anzeigen'));
+    await t.pump();
+    expect(high(), greaterThan(height + 200));
+    expect(panel, findsNothing);
+    await shot(t, 'model-full');
+    // also for the data
+    await t.runAsync(() => state.open('transport.cdat'));
+    await t.pump();
+    expect(panel, findsNothing);
+    await shot(t, 'data-full');
+    await t.tap(find.byTooltip('Ergebnisse wieder anzeigen'));
+    await t.pump();
+    expect(panel, findsOneWidget);
+    // only one of them is enlarged
+    state.toggleDocument();
+    state.toggleResults();
+    expect((state.fullDocument, state.fullResults), (false, true));
+    state.toggleDocument();
+    expect((state.fullDocument, state.fullResults), (true, false));
+    // the results come back with the next computation
+    await t.runAsync(() => state.open('transport.cmpl'));
+    await t.runAsync(state.solve);
+    await finish(t);
+    expect((panel.evaluate().length, high()), (1, height));
+    await finish(t);
+  });
+
   testWidgets('toolbar', (t) async {
     await start(t);
     expect(find.widgetWithText(TextButton, 'Öffnen'), findsOneWidget);

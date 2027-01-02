@@ -96,16 +96,10 @@ class _Header extends StatelessWidget {
                     icon: const Icon(Icons.copy, size: 16),
                     onPressed: onCopy,
                   ),
-                IconButton(
+                FullButton(
+                  full: state.fullResults,
                   tooltip: s(
                     state.fullResults ? 'view.halfResults' : 'view.fullResults',
-                  ),
-                  icon: Icon(
-                    state.fullResults
-                        ? Icons.close_fullscreen
-                        : Icons.open_in_full,
-                    size: 17,
-                    color: Ui.accent,
                   ),
                   onPressed: onFull,
                 ),
@@ -702,6 +696,30 @@ class _Table {
 }
 
 //*********** small controls ************
+
+/// gives an area the full height or the half again
+class FullButton extends StatelessWidget {
+  final bool full;
+  final String tooltip;
+  final VoidCallback onPressed;
+  const FullButton({
+    super.key,
+    required this.full,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: tooltip,
+    icon: Icon(
+      full ? Icons.close_fullscreen : Icons.open_in_full,
+      size: 17,
+      color: Ui.accent,
+    ),
+    onPressed: onPressed,
+  );
+}
 
 class Segments extends StatelessWidget {
   final Map<String, String> values;
