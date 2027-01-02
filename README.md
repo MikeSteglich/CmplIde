@@ -109,11 +109,11 @@ The macOS app comes as a `.dmg` to drag it to Applications, CMPL as a `.zip`. Wi
 
 ### Releases
 
-The packages are published as releases on GitHub: Cmpl Studio in this repository, CMPL in Cmpl2, pyCMPL in pyCmpl. The files of Cmpl Studio and CMPL have no version in their names, so links to `releases/latest/download/<file>` stay valid.
+All packages are in the folder `/download/` of the website. The website and `pip` take the newest version from the names of the files: the one of Cmpl Studio is in `pubspec.yaml`, the one of CMPL in `src/Control/MainControl.hh` of Cmpl2.
 
 1. Build all four systems with "Desktop builds" and test the packages.
-2. `tool/draftRelease.py studio --run <numbers of the runs> --tag v1.0.0 --notes notes.md`, likewise `cmpl` and `pycmpl` with `--commit`. It checks that the runs have the packages of all systems and creates a draft, which nobody else sees.
-3. Check the draft on GitHub and publish it there, as the latest release and not as a pre-release.
+2. `tool/fetchPackages.py --run <numbers of the runs> --check` checks whether all twelve packages are there.
+3. `tool/fetchPackages.py --run <numbers of the runs> --to root@server:/var/www/cmplserver_site/download/` publishes them (another user of the server: with `--sudo`). Older versions may stay there. With a folder of your own computer after `--to` it only downloads them.
 
 ## macOS permissions
 
