@@ -174,6 +174,12 @@ jobs:
             unzip -q Cmpl2/dist/out/CmplStudio-*.zip -d package
           fi
           ls -l package package/CmplStudio 2>/dev/null | tee contents.txt || true
+          if [ "$RUNNER_OS" = macOS ]; then
+            # the solvers and the wheels need macOS 14, older systems shall say so when the app is opened
+            oldest=$(/usr/libexec/PlistBuddy -c "Print LSMinimumSystemVersion" "package/Cmpl Studio.app/Contents/Info.plist")
+            echo "Oldest macOS: $oldest" | tee -a contents.txt
+            [ "$oldest" = 14.0 ] || { echo "::error::The app names macOS $oldest instead of 14.0"; exit 1; }
+          fi
           echo "::notice title=Contents of the package::$(awk '{printf "%s%%0A", $0}' contents.txt)"
 
       - name: macOS - start the app
